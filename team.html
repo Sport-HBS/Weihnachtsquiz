@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f3322">
+<title>Team – Weihnachts-Quiz</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  body { min-height: 100vh; }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 1rem 1rem 3rem; }
+  .top { display: flex; align-items: center; gap: .7rem; padding: .7rem 1rem; border-radius: 16px; margin-bottom: 1rem; color: #fff; }
+  .top .nm { font-family: var(--display); font-size: 1.35rem; font-weight: 800; flex: 1; line-height: 1.1; }
+  .top .pt { font-family: var(--display); font-size: 1.7rem; font-weight: 800; }
+  .box { padding: 1.2rem; margin-bottom: 1rem; }
+  .big { font-family: var(--display); font-size: 1.6rem; line-height: 1.2; }
+  .center { text-align: center; }
+  .emoji { font-size: 3.4rem; }
+  .q { font-size: 1.2rem; line-height: 1.35; font-weight: 600; }
+  .opt { display: flex; align-items: center; gap: .7rem; width: 100%; text-align: left; padding: 1rem; margin-top: .6rem; border-radius: 14px; font-size: 1.1rem; font-weight: 600;
+    background: rgba(255, 255, 255, .08); border: 2px solid rgba(255, 255, 255, .18); color: var(--cream); cursor: pointer; }
+  .opt .l { font-family: var(--display); width: 1.9em; height: 1.9em; border-radius: 50%; display: grid; place-items: center; background: var(--gold); color: #2a1e00; flex: none; }
+  .opt.sel { background: rgba(212, 175, 55, .25); border-color: var(--gold); }
+  .opt.right { background: rgba(52, 164, 108, .35); border-color: #4ade80; }
+  .opt.static { cursor: default; }
+  .steal { border: 2px solid var(--gold); background: rgba(212, 175, 55, .1); animation: glow 1s infinite alternate; }
+  @keyframes glow { to { box-shadow: 0 0 30px rgba(212, 175, 55, .45); } }
+  .stealhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: .6rem; }
+  .stealhead h2 { color: var(--gold-l); font-size: 1.7rem; }
+  input.ans { width: 100%; font-size: 1.25rem; padding: .8rem; }
+  .full { width: 100%; margin-top: .8rem; }
+  .rank div { display: flex; justify-content: space-between; padding: .45rem .2rem; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+  .rank .me { font-weight: 800; color: var(--gold-l); }
+  .codein { font-size: 2rem; text-align: center; letter-spacing: .3em; text-transform: uppercase; width: 100%; font-family: ui-monospace, Menlo, monospace; font-weight: 800; }
+  .result { font-family: var(--display); font-size: 2.4rem; text-align: center; }
+  .members { font-size: .85rem; opacity: .85; }
+  .pop { animation: popin .5s; }
+  @keyframes popin { from { transform: scale(.6); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="offline" id="offline">⚠ Verbindung unterbrochen – verbinde neu …</div>
+<div class="wrap" id="app"></div>
+<script src="vendor/peerjs.min.js"></script>
+<script src="common.js"></script>
+<script src="net.js"></script>
+<script>
+'use strict';
+const params = new URLSearchParams(location.search);
+let ROOM = (params.get('r') || localStorage.getItem('wq_lastRoom') || '').toUpperCase().trim();
+let TOKEN = ROOM ? (localStorage.getItem('wq_team_' + ROOM) || '') : '';
+let pendingCode = (params.get('c') || '').toUpperCase().trim() || null;
+let ST = null, lastEvent = null, sig = '', mcChoice = null, draft = '', submitting = false, connecting = false;
+
+function cleanUrl() {
+  const u = new URL(location.href); u.search = '';
+  u.searchParams.set('r', ROOM); if (params.get('peer')) u.searchParams.set('peer', params.get('peer'));
+  history.replaceState(null, '', u.href);
+}
+function connectTo(room, code) {
+  ROOM = room.toUpperCase().trim(); pendingCode = code ? code.toUpperCase().trim() : null;
+  TOKEN = localStorage.getItem('wq_team_' + ROOM) || '';
+  if (!ROOM || (!pendingCode && !TOKEN)) return showJoin();
+  localStorage.setItem('wq_lastRoom', ROOM);
+  connecting = true; showConnecting();
+  Client.stop();
+  Client.connect(ROOM, () => pendingCode ? { t: 'join', code: pendingCode, token: TOKEN } : { t: 'resume', token: TOKEN }, onMsg, ok => {
+    $('#offline').classList.toggle('show', !ok && !!ST);
+  });
+  setTimeout(() => { if (connecting && !ST) showConnecting(true); }, 12000);
+}
+function onMsg(m) {
+  if (m.t === 'joined') { TOKEN = m.token; localStorage.setItem('wq_team_' + ROOM, TOKEN); pendingCode = null; cleanUrl(); }
+  else if (m.t === 'state') { connecting = false; Net.sync(m.v.serverNow); onState(m.v); }
+  else if (m.t === 'kicked') kicked();
+  else if (m.t === 'err') { Client.stop(); ST = null; connecting = false; showJoin(m.msg); }
+}
+function showConnecting(slow) {
+  $('#app').innerHTML = `<div class="center" style="margin-top:14vh"><div class="emoji">📡</div><div class="big">Verbinde mit dem Smartboard …</div>
+    ${slow ? `<div class="card box" style="margin-top:1rem;text-align:left"><b>Dauert es zu lange?</b><ul style="padding-left:1.2em;margin:.5rem 0 0;line-height:1.5">
+      <li>Ist das Quiz auf dem Smartboard geöffnet?</li><li>Ist das iPad im Schul-WLAN?</li><li>Raum-Code richtig? (${esc(ROOM)})</li></ul>
+      <button class="btn ghost full" onclick="Client.stop();showJoin()">Codes neu eingeben</button></div>` : ''}</div>`;
+  sig = '';
+}
+function showJoin(err) {
+  sig = '';
+  $('#app').innerHTML = `<div class="center" style="margin-top:6vh"><div class="emoji">🎄</div>
+    <h1 style="font-size:2rem;margin:.3rem 0">Weihnachts-Quiz-Show</h1><p class="muted">Scannt euren QR-Code am Smartboard – oder gebt die Codes ein.</p></div>
+    <div class="card box"><label class="muted">Raum-Code (6 Zeichen)</label><input class="codein" id="room" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="RAUM" value="${esc(ROOM)}">
+    <label class="muted" style="display:block;margin-top:.8rem">Team-Code (4 Zeichen)</label><input class="codein" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="TEAM">
+    <button class="btn gold big full" id="go">Beitreten</button>
+    ${err ? `<p style="color:#ff9a8f;font-weight:700;margin-top:.8rem">${esc(err)}</p>` : ''}</div>`;
+  const go = () => { const r = $('#room').value, c = $('#code').value; if (r.trim().length < 6 || c.trim().length < 4) return toast('Bitte beide Codes eingeben.', 'err'); connectTo(r, c); };
+  $('#go').onclick = go; $('#code').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+function kicked() {
+  Client.stop(); ST = null; connecting = false;
+  localStorage.removeItem('wq_team_' + ROOM); TOKEN = '';
+  showJoin('Dieses Gerät ist nicht mehr mit einem Team verbunden. Bitte neu beitreten.');
+}
+async function act(action, data) {
+  try { await Client.act(action, data || {}); return true; }
+  catch (e) { toast(e.message, 'err'); return false; }
+}
+
+function onState(st) {
+  if (st.phase === 'kicked') return kicked();
+  const first = !ST; ST = st;
+  const evs = st.events || [];
+  if (first) lastEvent = evs.length ? evs[evs.length - 1].id : 0;
+  else for (const e of evs) {
+    if (e.id <= lastEvent) continue; lastEvent = e.id;
+    if (Net.now() - e.at > 8000) continue;
+    if (e.type === 'stealStart' && st.current && st.current.steal && st.current.steal.eligible) {
+      try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch { }
+      Audio2.sfx('steal');
+    }
+    if (e.type === 'points' && e.teamId === st.me.id) { if (e.delta > 0) { confetti(1800); Audio2.sfx('correct'); } else Audio2.sfx('wrong'); }
+  }
+  render();
+}
+
+function render() {
+  if (!ST) return;
+  const ae = document.activeElement;
+  if (ae && ae.tagName === 'INPUT' && $('#app').contains(ae) && ST.phase === 'steal' && ST.current && ST.current.steal && ST.current.steal.canAnswer) { tick(); return; }
+  if (ae && ae.id === 'rename' && ['setup', 'lobby'].includes(ST.phase)) return;
+  const html = view();
+  if (html !== sig) { $('#app').innerHTML = html; sig = html; bind(); }
+  tick();
+}
+const teamName = id => (ST.teams.find(t => t.id === id) || { name: '?' }).name;
+const teamCol = id => (ST.teams.find(t => t.id === id) || { color: '#777' }).color;
+
+function header() {
+  const me = ST.me;
+  return `<div class="top" style="background:${me.color}"><div class="nm">${esc(me.name)}<div class="members">${me.members.map(esc).join(' · ')}</div></div><div class="pt">${me.score}</div></div>`;
+}
+function rankHtml() {
+  const s = [...ST.teams].sort((a, b) => b.score - a.score);
+  return `<div class="card box"><h3 style="margin-bottom:.4rem">🏆 Spielstand</h3><div class="rank">${s.map(t => `<div class="${t.id === ST.me.id ? 'me' : ''}"><span>${1 + s.filter(x => x.score > t.score).length}. ${esc(t.name)}</span><b>${t.score}</b></div>`).join('')}</div></div>`;
+}
+function qBox(q, showRight) {
+  return `<div class="card box"><div class="muted" style="margin-bottom:.4rem">${q.icon} ${esc(q.category)} · <b class="gold-t">${q.points} Punkte</b></div>
+    <div class="q">${esc(q.question)}</div>
+    ${q.options ? q.options.map((o, i) => `<div class="opt static ${showRight && q.answerIndex === i ? 'right' : ''}"><span class="l">${'ABCD'[i]}</span>${esc(o)}</div>`).join('') : ''}
+    ${q.hint ? `<p style="margin:.7rem 0 0">💡 <b>Tipp:</b> ${esc(q.hint)}</p>` : ''}</div>`;
+}
+
+function view() {
+  const me = ST.me, ph = ST.phase, c = ST.current;
+  const myTurn = ST.turnTeamId === me.id;
+  switch (ph) {
+    case 'setup': case 'lobby':
+      return header() + `<div class="card box center pop"><div class="emoji">✅</div><div class="big">Ihr seid verbunden!</div>
+        <p class="muted">Gleich geht's los. Lasst dieses Fenster offen.</p></div>
+        <div class="card box"><label class="muted">Euer kreativer Teamname</label>
+        <input type="text" id="rename" maxlength="30" value="${esc(me.name)}" style="width:100%;margin-top:.4rem;font-size:1.15rem">
+        <button class="btn gold full" id="renameBtn">Namen speichern</button></div>`;
+    case 'board':
+      return header() + `<div class="card box center">${myTurn
+        ? `<div class="emoji">🎯</div><div class="big">Ihr seid dran!</div><p>Wählt am Smartboard eine Kategorie und einen Punktwert.</p>`
+        : `<div class="emoji">⏳</div><div class="big">${esc(teamName(ST.turnTeamId))} wählt eine Frage …</div><p class="muted">Passt gut auf – falsche Antworten könnt ihr stehlen!</p>`}</div>` + rankHtml();
+    case 'question': case 'judgedWrong': {
+      const active = c.teamId === me.id;
+      let msg;
+      if (ph === 'question') msg = active
+        ? `<div class="card box center pop" style="border-color:var(--gold)"><div class="big">🎤 Ihr seid dran!</div><p>Besprecht euch und nennt eure Antwort <b>laut</b>.</p><div class="display" id="tq" style="font-size:2.4rem;color:var(--gold-l)"></div></div>`
+        : `<div class="card box center"><div class="big">👀 ${esc(teamName(c.teamId))} antwortet</div><p class="muted">Überlegt schon mal leise mit – vielleicht könnt ihr gleich stehlen!</p><div class="display" id="tq" style="font-size:2rem;color:var(--gold-l)"></div></div>`;
+      else msg = active
+        ? `<div class="card box center pop"><div class="emoji">😬</div><div class="big">Leider falsch!</div><p class="muted">Jetzt dürfen die anderen Teams stehlen.</p></div>`
+        : `<div class="card box center pop steal"><div class="emoji">⚡</div><div class="big">Falsch! Macht euch bereit zum Stehlen …</div></div>`;
+      return header() + msg + qBox(c.q);
+    }
+    case 'steal': {
+      const s = c.steal;
+      if (!s.eligible) return header() + `<div class="card box center"><div class="emoji">🙈</div><div class="big">Steal-Runde läuft</div><p class="muted">Bei dieser Frage dürft ihr nicht mehr antworten.</p></div>` + qBox(c.q);
+      if (!s.canAnswer) return header() + `<div class="card box center pop"><div class="emoji">🔒</div><div class="big">Antwort abgegeben!</div>
+        <p>Eure Antwort: <b class="gold-t">${esc(s.myAnswer || '–')}</b></p><p class="muted">Sie bleibt geheim, bis die Lehrkraft aufdeckt.</p><div class="display" id="ts" style="font-size:1.8rem"></div></div>`;
+      const q = c.q;
+      return header() + `<div class="card box steal"><div class="stealhead"><h2>⚡ Steal-Runde!</h2><div class="display" id="ts" style="font-size:2.2rem;color:var(--gold-l)"></div></div>
+        <div class="q">${esc(q.question)}</div>
+        ${q.options ? q.options.map((o, i) => `<button class="opt ${mcChoice === i ? 'sel' : ''}" data-i="${i}"><span class="l">${'ABCD'[i]}</span>${esc(o)}</button>`).join('')
+          : `<input class="ans" id="ans" type="text" maxlength="200" placeholder="Eure Antwort …" autocomplete="off" value="${esc(draft)}" style="margin-top:.8rem">`}
+        <button class="btn gold big full" id="send" ${q.options && mcChoice === null ? 'disabled' : ''}>🔒 Antwort abschicken</button>
+        <p class="muted" style="font-size:.85rem;margin:.5rem 0 0">Achtung: Nur EIN Versuch – abgeschickt ist abgeschickt!</p></div>`;
+    }
+    case 'stealClosed': case 'stealReview': {
+      const s = c.steal;
+      return header() + `<div class="card box center"><div class="emoji">🥁</div><div class="big">Die Zeit ist um!</div>
+        <p class="muted">Schaut aufs Smartboard – die Antworten werden ${ph === 'stealReview' ? 'gerade' : 'gleich'} aufgedeckt.</p>
+        ${s && s.myAnswer ? `<p>Eure Antwort: <b class="gold-t">${esc(s.myAnswer)}</b></p>` : ''}</div>`;
+    }
+    case 'reveal': {
+      const p = c.myPoints || 0;
+      return header() + `<div class="card box pop"><div class="result" style="color:${p > 0 ? '#7dffb2' : p < 0 ? '#ff8a80' : 'var(--cream)'}">${p > 0 ? '+' + p + ' 🎉' : p < 0 ? p : '±0'}</div>
+        <p class="center muted">${p > 0 ? (c.teamId === me.id ? 'Richtig beantwortet!' : 'Erfolgreich gestohlen!') : p < 0 ? 'Leider falsch – Punktabzug.' : c.steal && c.steal.myAnswer ? 'Diesmal leider nicht.' : 'Keine Punkte für euch in dieser Runde.'}</p>
+        <div class="muted" style="margin-top:.6rem">Lösung:</div><div class="big gold-t">${esc(c.q.answer)}</div>
+        ${c.q.info ? `<p style="margin-bottom:0">💡 ${esc(c.q.info)}</p>` : ''}</div>` + rankHtml();
+    }
+    case 'final': {
+      const s = [...ST.teams].sort((a, b) => b.score - a.score);
+      const place = 1 + s.filter(t => t.score > me.score).length;
+      return header() + `<div class="card box center pop"><div class="emoji">${['', '🥇', '🥈', '🥉'][place] || '🎄'}</div>
+        <div class="big">Platz ${place}!</div><p>${place === 1 ? 'Glückwunsch – ihr habt die Weihnachts-Quiz-Show gewonnen!' : 'Stark gespielt – frohe Weihnachten!'}</p></div>` + rankHtml();
+    }
+  }
+  return header();
+}
+function bind() {
+  const rb = $('#renameBtn');
+  if (rb) rb.onclick = async () => { if (await act('rename', { name: $('#rename').value })) { $('#rename').blur(); toast('Name gespeichert ✓'); } };
+  document.querySelectorAll('.opt[data-i]').forEach(b => b.onclick = () => { mcChoice = Number(b.dataset.i); sig = ''; render(); });
+  const ans = $('#ans'); if (ans) { ans.oninput = () => { draft = ans.value; }; ans.onkeydown = e => { if (e.key === 'Enter') send(); }; }
+  const sb = $('#send'); if (sb) sb.onclick = send;
+}
+async function send() {
+  if (submitting) return;
+  const q = ST.current.q;
+  const value = q.options ? mcChoice : (($('#ans') || {}).value || '').trim();
+  if (value === null || value === '') return toast('Bitte zuerst eine Antwort ' + (q.options ? 'auswählen' : 'eingeben'), 'err');
+  submitting = true;
+  const ok = await act('submitSteal', { value });
+  submitting = false;
+  if (ok) { Audio2.sfx('submit'); if ($('#ans')) $('#ans').blur(); }
+}
+// Zustand zurücksetzen, wenn eine neue Frage beginnt
+let lastQ = null;
+setInterval(() => {
+  const id = ST && ST.current && ST.current.q ? ST.current.q.id : null;
+  if (id !== lastQ) { lastQ = id; mcChoice = null; draft = ''; }
+}, 300);
+
+function tick() {
+  if (!ST || !ST.current) return;
+  const tq = $('#tq'); if (tq) tq.textContent = Math.ceil(timerLeft(ST.current.timer) / 1000) + ' s';
+  const ts = $('#ts'); if (ts && ST.current.steal) ts.textContent = Math.ceil(timerLeft(ST.current.steal.timer) / 1000) + ' s';
+}
+setInterval(tick, 250);
+// Ton auf dem Handy freischalten (Browser-Regel)
+document.addEventListener('pointerdown', () => Audio2.init(), { once: true });
+
+startSnow(30);
+if (ROOM && (pendingCode || TOKEN)) connectTo(ROOM, pendingCode); else showJoin();
+</script>
+</body>
+</html>

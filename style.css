@@ -1,0 +1,73 @@
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Outfit:wght@400;500;700&display=swap');
+
+:root {
+  --green-900: #0b2418; --green-800: #0f3322; --green-700: #154a31; --green-600: #1f6644;
+  --red: #c0392b; --red-l: #e0574a; --gold: #d4af37; --gold-l: #f0d77a;
+  --cream: #fbf5e6; --cream-d: #e9dfc6; --muted: #b9c9bd;
+  --card: rgba(255, 250, 235, .07); --card-b: rgba(240, 215, 122, .22);
+  --radius: 18px;
+  --display: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --body: 'Outfit', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: var(--body); color: var(--cream);
+  background:
+    radial-gradient(ellipse at 20% -10%, rgba(212, 175, 55, .16), transparent 55%),
+    radial-gradient(ellipse at 110% 110%, rgba(192, 57, 43, .22), transparent 50%),
+    linear-gradient(170deg, var(--green-800), var(--green-900) 70%);
+  background-attachment: fixed;
+  -webkit-tap-highlight-color: transparent;
+}
+#snow { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+.confetti { position: fixed; inset: 0; pointer-events: none; z-index: 90; transition: opacity .8s; }
+h1, h2, h3, .display { font-family: var(--display); font-weight: 800; letter-spacing: .2px; margin: 0; }
+button, input, textarea, select { font: inherit; }
+.wrap { position: relative; z-index: 1; }
+
+/* Buttons */
+.btn {
+  border: 0; border-radius: 14px; padding: .8em 1.3em; cursor: pointer; font-weight: 700;
+  background: var(--cream); color: var(--green-900); box-shadow: 0 3px 0 rgba(0, 0, 0, .25);
+  transition: transform .08s, filter .15s; display: inline-flex; align-items: center; gap: .45em; justify-content: center;
+  touch-action: manipulation; user-select: none;
+}
+.btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, .25); }
+.btn:hover { filter: brightness(1.06); }
+.btn[disabled] { opacity: .4; pointer-events: none; }
+.btn.gold { background: linear-gradient(180deg, var(--gold-l), var(--gold)); color: #2a1e00; }
+.btn.red { background: linear-gradient(180deg, var(--red-l), var(--red)); color: #fff; }
+.btn.green { background: linear-gradient(180deg, #34a46c, #1f7a4d); color: #fff; }
+.btn.ghost { background: rgba(255, 255, 255, .08); color: var(--cream); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .18); }
+.btn.big { font-size: 1.35em; padding: .85em 1.6em; border-radius: 18px; }
+.btn.huge { font-size: 1.7em; padding: .8em 1.8em; border-radius: 22px; }
+.btn.small { font-size: .9em; padding: .5em .8em; border-radius: 10px; }
+.card { background: var(--card); border: 1px solid var(--card-b); border-radius: var(--radius); backdrop-filter: blur(4px); }
+input[type=text], input[type=number], textarea, select {
+  background: rgba(255, 255, 255, .95); color: var(--green-900); border: 2px solid transparent; border-radius: 12px; padding: .65em .8em; outline: none;
+}
+input:focus, textarea:focus { border-color: var(--gold); }
+.muted { color: var(--muted); }
+.gold-t { color: var(--gold-l); }
+.pill { display: inline-block; padding: .2em .7em; border-radius: 99px; font-size: .85em; font-weight: 700; background: rgba(255, 255, 255, .12); }
+.dot { width: .65em; height: .65em; border-radius: 50%; display: inline-block; background: #777; }
+.dot.on { background: #4ade80; box-shadow: 0 0 8px #4ade80; }
+
+/* Toasts */
+#toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 200; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.toast { background: var(--cream); color: var(--green-900); padding: .7em 1.2em; border-radius: 12px; font-weight: 600; box-shadow: 0 8px 30px rgba(0, 0, 0, .35); animation: tin .25s; max-width: 90vw; text-align: center; }
+.toast.err { background: var(--red); color: #fff; }
+.toast.out { opacity: 0; transform: translateY(10px); transition: .5s; }
+@keyframes tin { from { opacity: 0; transform: translateY(10px); } }
+
+/* Timer-Ring */
+.timer { position: relative; display: grid; place-items: center; }
+.timer svg { transform: rotate(-90deg); }
+.timer .num { position: absolute; font-family: var(--display); font-weight: 800; }
+.timer.low .num { color: var(--red-l); animation: pulse .5s infinite alternate; }
+@keyframes pulse { to { transform: scale(1.12); } }
+
+.offline { position: fixed; top: 0; left: 0; right: 0; z-index: 150; background: var(--red); color: #fff; text-align: center; padding: .4em; font-weight: 700; display: none; }
+.offline.show { display: block; }

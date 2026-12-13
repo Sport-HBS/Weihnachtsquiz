@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Weihnachts-Quiz-Show</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  body { overflow: hidden; }
+  .app { position: relative; z-index: 1; height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+  header { display: flex; align-items: center; gap: 1rem; padding: .7rem 1.4rem; border-bottom: 1px solid rgba(240, 215, 122, .18); background: rgba(5, 20, 12, .35); }
+  header h1 { font-size: 1.6rem; white-space: nowrap; }
+  header h1 span { color: var(--gold-l); }
+  header .sp { flex: 1; }
+  #peerStatus.ok { background: rgba(74, 222, 128, .18); color: #a7f3c4; } #peerStatus.bad { background: var(--red); color: #fff; }
+  .music { display: flex; align-items: center; gap: .5rem; background: rgba(255, 255, 255, .07); padding: .3rem .6rem .3rem .3rem; border-radius: 14px; }
+  .music input { width: 110px; accent-color: var(--gold); }
+  .body { display: grid; grid-template-columns: 1fr 330px; min-height: 0; }
+  main { padding: 1.4rem 1.6rem; overflow: auto; min-height: 0; }
+  aside { border-left: 1px solid rgba(240, 215, 122, .18); padding: 1.2rem 1rem; overflow: auto; background: rgba(5, 20, 12, .25); }
+  aside h3 { font-size: 1.15rem; margin-bottom: .8rem; color: var(--gold-l); }
+  .score { position: relative; display: grid; grid-template-columns: 6px 1fr auto; gap: .7rem; align-items: center; padding: .75rem .9rem .75rem 0; margin-bottom: .6rem; border-radius: 14px; background: var(--card); border: 1px solid transparent; transition: .3s; overflow: visible; }
+  .score .bar { align-self: stretch; border-radius: 0 6px 6px 0; }
+  .score .nm { font-weight: 700; font-size: 1.15rem; line-height: 1.15; }
+  .score .pt { font-family: var(--display); font-size: 1.9rem; font-weight: 800; color: var(--gold-l); }
+  .score.turn { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(212, 175, 55, .35), 0 0 24px rgba(212, 175, 55, .25); background: rgba(212, 175, 55, .12); }
+  .score .tag { font-size: .75rem; font-weight: 700; color: #2a1e00; background: var(--gold); padding: .1em .5em; border-radius: 99px; margin-left: .3em; vertical-align: middle; }
+  .score .crown { margin-right: .25em; }
+  .float { position: absolute; right: 5.5rem; top: .6rem; font-family: var(--display); font-weight: 800; font-size: 1.8rem; animation: floatUp 1.8s ease-out forwards; pointer-events: none; text-shadow: 0 2px 10px rgba(0, 0, 0, .5); }
+  .float.plus { color: #7dffb2; } .float.minus { color: #ff8a80; }
+  @keyframes floatUp { 0% { opacity: 0; transform: translateY(10px) scale(.8); } 15% { opacity: 1; transform: translateY(0) scale(1.2); } 100% { opacity: 0; transform: translateY(-22px) scale(1); } }
+  .score.bump { animation: bump .6s; }
+  @keyframes bump { 40% { transform: scale(1.05); } }
+
+  /* Setup */
+  .setup { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 1.4rem; }
+  .setup textarea { width: 100%; height: 42vh; resize: vertical; font-size: 1.05rem; line-height: 1.4; }
+  .row { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; }
+  .teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .9rem; }
+  .tcard { padding: .9rem; border-top: 5px solid; }
+  .tcard input { width: 100%; font-weight: 700; font-size: 1.1rem; margin-bottom: .5rem; }
+  .chip { display: inline-block; margin: .15rem; padding: .25em .6em; border-radius: 99px; background: rgba(255, 255, 255, .1); font-size: .95rem; cursor: pointer; }
+  .chip:hover { background: rgba(255, 255, 255, .2); }
+  .section { padding: 1rem 1.1rem; margin-top: 1.1rem; }
+  .section h3 { font-size: 1.15rem; margin-bottom: .6rem; color: var(--gold-l); }
+  .cats { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .cats label { background: rgba(255, 255, 255, .08); padding: .5em .8em; border-radius: 12px; cursor: pointer; user-select: none; }
+  .cats input { accent-color: var(--gold); transform: scale(1.3); margin-right: .4em; }
+  .settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .7rem; }
+  .settings label { display: grid; gap: .3rem; font-size: .95rem; color: var(--muted); }
+
+  /* Lobby */
+  .lobby { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
+  .lcard { padding: 1rem; text-align: center; border-top: 6px solid; }
+  .lcard .qr { background: #fff; border-radius: 12px; padding: 6px; display: inline-block; margin: .5rem 0; }
+  .lcard .code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.9rem; letter-spacing: .25em; font-weight: 800; color: var(--gold-l); }
+  .bigline { font-size: 1.25rem; }
+
+  /* Spielfeld */
+  .banner { font-family: var(--display); font-size: 2rem; margin-bottom: 1rem; text-align: center; }
+  .banner b { padding: .05em .4em; border-radius: 10px; color: #fff; }
+  .grid { display: grid; gap: .8rem; height: calc(100% - 4.4rem); min-height: 480px; grid-auto-rows: auto; }
+  .col { display: grid; grid-template-rows: auto repeat(var(--n), 1fr); gap: .8rem; }
+  .cathead { text-align: center; padding: .6rem .4rem; border-radius: 14px; background: linear-gradient(180deg, var(--green-600), var(--green-700)); border: 1px solid var(--card-b); font-weight: 700; font-size: 1.05rem; line-height: 1.15; min-height: 4.6em; display: grid; place-items: center; }
+  .cathead .ic { font-size: 1.7rem; display: block; }
+  .tile { border: 0; border-radius: 16px; cursor: pointer; font-family: var(--display); font-weight: 800; font-size: clamp(1.6rem, 2.6vw, 2.6rem); color: var(--gold-l);
+    background: radial-gradient(circle at 30% 20%, #8e2a21, #5d150f); box-shadow: inset 0 0 0 2px rgba(240, 215, 122, .5), 0 6px 0 #3a0b07; transition: transform .12s; position: relative; }
+  .tile:hover { transform: translateY(-2px); }
+  .tile:active { transform: translateY(3px); box-shadow: inset 0 0 0 2px rgba(240, 215, 122, .5), 0 2px 0 #3a0b07; }
+  .tile.played { background: rgba(255, 255, 255, .04); color: rgba(255, 255, 255, .22); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); cursor: default; font-size: 1.3rem; }
+  .tile .who { position: absolute; bottom: 6px; left: 0; right: 0; display: flex; justify-content: center; gap: 4px; font-family: var(--body); font-size: .8rem; }
+  .tile .who i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .tile .tp { position: absolute; top: 6px; right: 8px; font-size: .9rem; font-family: var(--body); }
+
+  /* Frage */
+  .qhead { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .qhead .cat { font-size: 1.3rem; font-weight: 700; }
+  .qhead .pts { font-family: var(--display); font-size: 1.6rem; color: #2a1e00; background: var(--gold); padding: .05em .6em; border-radius: 12px; }
+  .teamchip { color: #fff; padding: .3em .8em; border-radius: 12px; font-weight: 700; font-size: 1.15rem; }
+  .qbox { display: grid; grid-template-columns: 1fr auto; gap: 1.5rem; align-items: start; }
+  .qtext { font-family: var(--display); font-weight: 600; font-size: clamp(1.8rem, 3.1vw, 3.1rem); line-height: 1.22; padding: 1.6rem 1.8rem; }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; margin-top: 1.1rem; }
+  .opt { padding: 1rem 1.2rem; font-size: clamp(1.25rem, 1.9vw, 1.9rem); font-weight: 600; display: flex; gap: .8rem; align-items: center; border-radius: 16px; background: rgba(255, 255, 255, .08); border: 2px solid rgba(255, 255, 255, .15); animation: tin .4s backwards; }
+  .opt .l { font-family: var(--display); width: 1.8em; height: 1.8em; border-radius: 50%; display: grid; place-items: center; background: var(--gold); color: #2a1e00; flex: none; }
+  .opt.right { background: rgba(52, 164, 108, .35); border-color: #4ade80; }
+  .opt.dim { opacity: .4; }
+  .hint { margin-top: 1rem; padding: .9rem 1.2rem; font-size: 1.35rem; border-left: 5px solid var(--gold); }
+  .controls { display: flex; gap: .9rem; flex-wrap: wrap; margin-top: 1.4rem; align-items: center; }
+  .controls .sep { flex: 1; }
+  .msg { font-family: var(--display); font-size: 2.2rem; margin: 1.2rem 0 .4rem; }
+  .steal-title { font-family: var(--display); font-size: 3rem; color: var(--gold-l); text-align: center; animation: pulse .7s infinite alternate; }
+  .status { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .8rem; margin-top: 1.2rem; }
+  .st { padding: .9rem 1rem; display: flex; align-items: center; gap: .7rem; font-size: 1.2rem; font-weight: 700; border-left: 6px solid; }
+  .st .s { margin-left: auto; }
+  .ans { display: grid; gap: .7rem; margin-top: 1rem; }
+  .arow { display: grid; grid-template-columns: 220px 1fr auto; gap: 1rem; align-items: center; padding: .8rem 1rem; border-left: 6px solid; animation: tin .4s backwards; }
+  .arow .a { font-size: 1.45rem; font-weight: 600; }
+  .arow .v { display: flex; gap: .5rem; }
+  .vbtn { border: 2px solid rgba(255, 255, 255, .3); background: transparent; color: var(--cream); border-radius: 12px; padding: .5em .9em; font-size: 1.1rem; font-weight: 700; cursor: pointer; }
+  .vbtn.on.ok { background: #1f7a4d; border-color: #4ade80; }
+  .vbtn.on.no { background: var(--red); border-color: var(--red-l); }
+  .solution { padding: 1.5rem 1.8rem; margin-top: 1.2rem; border: 2px solid var(--gold); background: rgba(212, 175, 55, .12); animation: tin .5s; }
+  .solution .lbl { color: var(--gold-l); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; font-size: .95rem; }
+  .solution .val { font-family: var(--display); font-size: clamp(2rem, 3.4vw, 3.4rem); }
+  .solution .info { font-size: 1.25rem; margin-top: .6rem; color: var(--cream-d); }
+  .awards { display: flex; gap: .7rem; flex-wrap: wrap; margin-top: 1rem; }
+  .award { padding: .5em 1em; border-radius: 12px; font-weight: 700; font-size: 1.2rem; color: #fff; }
+  .secret { margin-top: 1rem; padding: .9rem 1.1rem; border: 2px dashed var(--gold); border-radius: 14px; background: rgba(0, 0, 0, .3); }
+  .secret b { color: var(--gold-l); }
+
+  /* Siegerehrung */
+  .podium { display: flex; align-items: flex-end; justify-content: center; gap: 1.2rem; margin: 1rem 0 2rem; min-height: 380px; }
+  .pl { width: min(26vw, 270px); text-align: center; animation: rise 1s backwards; }
+  .pl .nm { font-family: var(--display); font-size: 1.7rem; margin-bottom: .2rem; }
+  .pl .pt { font-size: 1.3rem; color: var(--gold-l); margin-bottom: .5rem; font-weight: 700; }
+  .pl .blk { border-radius: 16px 16px 0 0; display: grid; place-items: center; font-family: var(--display); font-size: 4rem; color: #2a1e00; }
+  .p1 .blk { height: 230px; background: linear-gradient(180deg, var(--gold-l), var(--gold)); }
+  .p2 .blk { height: 160px; background: linear-gradient(180deg, #eef1f4, #b8c0c8); }
+  .p3 .blk { height: 115px; background: linear-gradient(180deg, #e9b48a, #b8743f); }
+  .p1 { animation-delay: 1.6s; } .p2 { animation-delay: .8s; } .p3 { animation-delay: .1s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(80px); } }
+  .rank { max-width: 640px; margin: 0 auto; }
+  .rank div { display: flex; justify-content: space-between; padding: .5rem 1rem; font-size: 1.25rem; border-bottom: 1px solid rgba(255, 255, 255, .1); }
+
+  /* Führungs-Banner */
+  #leadBanner { position: fixed; inset: 0; display: grid; place-items: center; z-index: 80; pointer-events: none; }
+  #leadBanner div { font-family: var(--display); font-size: clamp(2.2rem, 5vw, 4.4rem); padding: .5em 1.2em; border-radius: 24px; background: rgba(11, 36, 24, .92); border: 3px solid var(--gold); box-shadow: 0 0 80px rgba(212, 175, 55, .5); animation: leadIn 3s forwards; text-align: center; }
+  @keyframes leadIn { 0% { opacity: 0; transform: scale(.4) rotate(-4deg); } 12% { opacity: 1; transform: scale(1.08); } 20% { transform: scale(1); } 85% { opacity: 1; } 100% { opacity: 0; transform: scale(.95); } }
+
+  /* Drawer */
+  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); background: #0a1f14; border-left: 2px solid var(--gold); z-index: 100; transform: translateX(100%); transition: transform .25s; overflow: auto; padding: 1.2rem 1.3rem 3rem; box-shadow: -20px 0 60px rgba(0, 0, 0, .5); }
+  #drawer.open { transform: none; }
+  #drawer h2 { font-size: 1.5rem; margin-bottom: .3rem; }
+  #drawer h3 { font-size: 1.1rem; color: var(--gold-l); margin: 1.4rem 0 .6rem; }
+  .drow { display: flex; align-items: center; gap: .45rem; padding: .45rem 0; border-bottom: 1px solid rgba(255, 255, 255, .08); flex-wrap: wrap; }
+  .drow .n { flex: 1; font-weight: 700; min-width: 120px; }
+  .drow input[type=number] { width: 90px; padding: .4em .5em; }
+  .qlist .q { display: grid; grid-template-columns: 52px 1fr auto; gap: .5rem; align-items: start; padding: .45rem 0; border-bottom: 1px solid rgba(255, 255, 255, .08); font-size: .92rem; }
+  .qlist .q.done { opacity: .5; }
+  .modal { position: fixed; inset: 0; background: rgba(0, 0, 0, .7); z-index: 120; display: grid; place-items: center; }
+  .modal .card { background: var(--green-800); padding: 1.5rem; text-align: center; max-width: 92vw; }
+
+  /* Lehrkraft-Handy */
+  body.teacher { overflow: auto; }
+  body.teacher .app { height: auto; min-height: 100vh; }
+  body.teacher .body { grid-template-columns: minmax(0, 1fr); }
+  body.teacher header { flex-wrap: wrap; padding: .6rem .8rem; gap: .5rem; }
+  body.teacher header .sp, body.teacher .controls .sep { display: none; }
+  body.teacher .qbox > div { min-width: 0; }
+  body.teacher .grid { gap: .35rem; } body.teacher .col { gap: .35rem; }
+  body.teacher .tile .tp { display: none; }
+  body.teacher aside { border-left: 0; border-top: 1px solid rgba(240, 215, 122, .18); }
+  body.teacher .qtext { font-size: 1.35rem; padding: 1rem; }
+  body.teacher .opt { font-size: 1.05rem; padding: .7rem; }
+  body.teacher .opts { grid-template-columns: 1fr; }
+  body.teacher .qbox { grid-template-columns: 1fr; }
+  body.teacher .grid { min-height: 0; height: auto; }
+  body.teacher .tile { font-size: 1.2rem; min-height: 52px; }
+  body.teacher .cathead { font-size: .75rem; min-height: 0; }
+  body.teacher .cathead .ic { font-size: 1.1rem; }
+  body.teacher .banner, body.teacher .msg { font-size: 1.3rem; }
+  body.teacher .steal-title { font-size: 1.8rem; }
+  body.teacher .solution .val { font-size: 1.6rem; }
+  body.teacher .arow { grid-template-columns: 1fr; }
+  body.teacher .btn.huge, body.teacher .btn.big { font-size: 1.1rem; }
+  body.teacher header h1 { font-size: 1.1rem; }
+  body.teacher .music input { width: 70px; }
+  body.teacher .podium { min-height: 0; transform: scale(.6); }
+  body.teacher main { padding: 1rem; }
+  /* Fragen-Editor */
+  #editor { position: fixed; inset: 0; z-index: 110; background: #0a1f14; display: grid; grid-template-rows: auto 1fr; }
+  .ed-top { display: flex; gap: .6rem; align-items: center; padding: .8rem 1.2rem; border-bottom: 2px solid var(--gold); flex-wrap: wrap; }
+  .ed-top h2 { font-size: 1.5rem; } .ed-top .sp, .ed-q .sp { flex: 1; }
+  .ed-body { display: grid; grid-template-columns: 290px 1fr; min-height: 0; }
+  .ed-cats { padding: 1rem; overflow: auto; border-right: 1px solid rgba(255,255,255,.1); display: flex; flex-direction: column; gap: .4rem; }
+  .ed-cat { text-align: left; padding: .7rem .8rem; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); color: var(--cream); font: inherit; font-weight: 600; cursor: pointer; }
+  .ed-cat.on { background: rgba(212,175,55,.2); border-color: var(--gold); }
+  .ed-main { padding: 1rem 1.4rem 4rem; overflow: auto; }
+  .ed-cathead { margin-bottom: 1rem; }
+  .ed-q { padding: 1rem; margin-bottom: .9rem; display: grid; gap: .6rem; }
+  .ed-q label { display: grid; gap: .25rem; font-size: .9rem; color: var(--muted); }
+  .ed-q textarea { width: 100%; font-size: 1.05rem; resize: vertical; }
+  .ed-q input[type=text] { width: 100%; }
+  .ed-opts { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .ed-opt { display: flex !important; align-items: center; gap: .5rem; grid-template-columns: none; }
+  .ed-opt input[type=radio] { accent-color: #4ade80; transform: scale(1.5); }
+  .ed-opt b { color: var(--gold-l); }
+  @media (max-width: 900px) {
+    .setup { grid-template-columns: 1fr; }
+    .body { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="offline" id="offline">⚠ Verbindung zum Server unterbrochen – verbinde neu …</div>
+<div class="app">
+  <header>
+    <h1>🎄 Weihnachts-<span>Quiz-Show</span></h1>
+    <span class="pill" id="roleTag" hidden>Lehrkraft-Modus</span>
+    <span class="pill" id="peerStatus">⏳ …</span>
+    <div class="sp"></div>
+    <div class="music">
+      <button class="btn small gold" id="musicBtn" title="Musik starten/pausieren">▶ Musik</button>
+      <input type="range" id="vol" min="0" max="1" step=".05" value=".35" title="Lautstärke">
+    </div>
+    <button class="btn small ghost" id="fsBtn" title="Vollbild">⛶</button>
+    <button class="btn small ghost" id="menuBtn">⚙ Lehrkraft</button>
+  </header>
+  <div class="body">
+    <main id="main"><p class="muted">Verbinde …</p></main>
+    <aside id="aside"></aside>
+  </div>
+</div>
+<div id="drawer"></div>
+<div id="leadBanner"></div>
+
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="common.js"></script>
+<script src="crypt.js"></script>
+<script src="engine.js"></script>
+<script src="net.js"></script>
+<script src="fragen.enc.js"></script>
+<script src="editor.js"></script>
+<script>
+'use strict';
+const P = new URLSearchParams(location.search);
+const REMOTE = P.has('key') && P.has('r');   // Lehrkraft-Handy steuert das Smartboard aus der Ferne
+const TEACHER = REMOTE;
+if (TEACHER) { document.body.classList.add('teacher'); $('#roleTag').hidden = false; document.title = 'Lehrkraft – Weihnachts-Quiz'; }
+
+let ST = null, lastEvent = null, renderedSig = '', pendingRender = false;
+const PLAY_SOUNDS = !TEACHER;
+
+async function act(action, data) {
+  try {
+    if (REMOTE) await Client.act(action, data || {});
+    else Engine.hostAction(action, data || {});
+  } catch (e) { toast(e.message, 'err'); }
+}
+// Links für Teams und Lehrkraft-Handy (gleicher Ordner wie diese Seite)
+function pageUrl(file, params) {
+  const u = new URL(file, location.href); u.search = '';
+  if (P.get('peer')) params.peer = P.get('peer');
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  return u.href;
+}
+const teamUrl = code => pageUrl('team.html', code ? { r: ST.roomId, c: code } : {});
+const teacherUrl = () => pageUrl('board.html', { r: ST.roomId, key: ST.hostKey });
+const teamById = id => ST.teams.find(t => t.id === id) || { name: '?', color: '#888' };
+const chip = t => `<span class="teamchip" style="background:${t.color}">${esc(t.name)}</span>`;
+
+// ---------- Start ----------
+let onEngineChange = null;
+const QSTORE = 'wq_fragen_v2';
+function boot() {
+  if (REMOTE) {
+    $('#peerStatus').hidden = true;
+    Client.connect(P.get('r'), () => ({ t: 'teacher', key: P.get('key') }), m => {
+      if (m.t === 'state') { Net.sync(m.v.serverNow); onState(m.v); }
+      else if (m.t === 'err') toast(m.msg, 'err');
+    }, ok => $('#offline').classList.toggle('show', !ok));
+    return;
+  }
+  let q = null;
+  try { q = JSON.parse(localStorage.getItem(QSTORE)); } catch { }
+  if (q && q.categories) startHost(q); else showUnlock();
+}
+function startHost(q) {
+  let queued = false;
+  onEngineChange = () => {
+    if (queued) return; queued = true;
+    queueMicrotask(() => { queued = false; onState(Engine.hostView(false)); Host.broadcast(); });
+  };
+  Engine.onKick = id => Host.kickTeam(id);
+  Engine.init(q, onEngineChange, id => Host.isConnected(id));
+  Host.onStatus = setPeerStatus;
+  if (location.protocol === 'file:') toast('Hinweis: Die Seite ist nur lokal geöffnet – die iPads brauchen die Online-Adresse (siehe Anleitung).', 'err');
+  Host.start(Engine.roomId);
+  onEngineChange();
+}
+function setPeerStatus(s) {
+  const el = $('#peerStatus');
+  const map = { connecting: ['⏳ verbinde …', ''], ready: ['📡 Raum ' + Engine.roomId + ' bereit', 'ok'], busy: ['⏳ Raum wird freigegeben …', ''], offline: ['⚠ Keine Internetverbindung zum Vermittlungsdienst', 'bad'] };
+  const [txt, cls] = map[s] || ['…', ''];
+  el.textContent = txt; el.className = 'pill ' + cls;
+}
+async function showUnlock(err) {
+  $('#main').innerHTML = `<div class="card" style="max-width:560px;margin:8vh auto;padding:2rem;text-align:center">
+    <div style="font-size:3.5rem">🔐</div><h2 style="font-size:1.8rem;margin:.3rem 0">Fragen freischalten</h2>
+    <p class="muted">Die Fragen und Lösungen sind verschlüsselt, damit niemand sie vorher im Internet nachlesen kann. Bitte das Lehrkraft-Passwort eingeben (nur einmal pro Smartboard nötig).</p>
+    <input type="password" id="pw" placeholder="Passwort" style="width:100%;font-size:1.2rem;margin:.6rem 0" autocomplete="off">
+    <button class="btn gold big" id="unlockBtn" style="width:100%">Freischalten</button>
+    ${err ? `<p style="color:var(--red-l);font-weight:700">${esc(err)}</p>` : ''}
+    <p class="muted" style="font-size:.9rem;margin-top:1rem">Oder <a href="#" id="importLink" style="color:var(--gold-l)">eigene Fragen-Datei (.json) laden</a></p></div>`;
+  const go = async () => {
+    try {
+      if (!window.FRAGEN_VERSCHLUESSELT) throw new Error('Datei fragen.enc.js fehlt.');
+      const q = await Crypt.decrypt(window.FRAGEN_VERSCHLUESSELT, $('#pw').value);
+      localStorage.setItem(QSTORE, JSON.stringify(q)); startHost(q);
+    } catch (e) { showUnlock(e.message.includes('fehlt') ? e.message : 'Passwort falsch.'); }
+  };
+  $('#unlockBtn').onclick = go; $('#pw').onkeydown = e => { if (e.key === 'Enter') go(); }; $('#pw').focus();
+  $('#importLink').onclick = e => { e.preventDefault(); importJson(q => { localStorage.setItem(QSTORE, JSON.stringify(q)); startHost(q); }); };
+}
+
+function onState(st) {
+  const prev = ST; ST = st;
+  handleEvents(st.events || [], !prev);
+  render();
+  renderAside(prev);
+  if ($('#drawer').classList.contains('open')) renderDrawer();
+}
+function handleEvents(evs, first) {
+  if (first || lastEvent === null) { lastEvent = evs.length ? evs[evs.length - 1].id : 0; return; }
+  for (const e of evs) {
+    if (e.id <= lastEvent) continue;
+    lastEvent = e.id;
+    if (Net.now() - e.at > 8000) continue;
+    if (e.type === 'sfx' && PLAY_SOUNDS) Audio2.sfx(e.sound);
+    if (e.type === 'sfx' && e.sound === 'fanfare') setTimeout(() => { confetti(7000); setTimeout(() => confetti(6000, true), 2500); }, 1800);
+    if (e.type === 'points') setTimeout(() => floatPoints(e.teamId, e.delta), 50);
+    if (e.type === 'lead') setTimeout(() => showLead(e.teamId), 900);
+  }
+}
+function floatPoints(teamId, delta) {
+  const card = document.querySelector(`.score[data-id="${teamId}"]`); if (!card) return;
+  const f = document.createElement('div'); f.className = 'float ' + (delta > 0 ? 'plus' : 'minus');
+  f.textContent = (delta > 0 ? '+' : '') + delta; card.appendChild(f);
+  card.classList.remove('bump'); void card.offsetWidth; card.classList.add('bump');
+  setTimeout(() => f.remove(), 1900);
+  if (delta > 0 && !TEACHER) confetti(1600);
+}
+function showLead(teamId) {
+  if (ST.phase === 'final') return;
+  const t = teamById(teamId);
+  $('#leadBanner').innerHTML = `<div>👑 <span style="color:${t.color}">${esc(t.name)}</span><br>übernimmt die Führung!</div>`;
+  if (PLAY_SOUNDS) Audio2.sfx('lead');
+  if (!TEACHER) confetti(2500, true);
+  setTimeout(() => { $('#leadBanner').innerHTML = ''; }, 3100);
+}
+
+// ---------- Rangliste ----------
+let asideSig = '';
+function renderAside() {
+  const html = asideHtml();
+  if (html !== asideSig) { $('#aside').innerHTML = html; asideSig = html; }
+}
+function asideHtml() {
+  if (!ST || ['setup'].includes(ST.phase) || !ST.teams.length) return setupAsideHelp();
+  const sorted = [...ST.teams].sort((a, b) => b.score - a.score);
+  const max = sorted[0].score;
+  return `<h3>🏆 Spielstand</h3>` + sorted.map(t => `
+    <div class="score ${t.id === ST.turnTeamId && ST.phase !== 'lobby' && ST.phase !== 'final' ? 'turn' : ''}" data-id="${t.id}">
+      <div class="bar" style="background:${t.color}"></div>
+      <div><div class="nm">${t.score === max && max > 0 ? '<span class="crown">👑</span>' : ''}${esc(t.name)}
+        ${t.id === ST.turnTeamId && !['lobby', 'final'].includes(ST.phase) ? '<span class="tag">am Zug</span>' : ''}</div>
+        <div class="muted" style="font-size:.85rem"><span class="dot ${t.connected ? 'on' : ''}"></span> ${t.connected ? 'verbunden' : 'nicht verbunden'}</div></div>
+      <div class="pt">${t.score}</div>
+    </div>`).join('');
+}
+function setupAsideHelp() {
+  return `<h3>So geht's</h3><ol class="muted" style="line-height:1.6;padding-left:1.2em">
+    <li>Namen links einfügen (ein Name pro Zeile)</li><li>Anzahl Teams wählen</li><li>🎲 Teams auslosen</li>
+    <li>Teamnamen eintragen (oder die Teams machen das später auf ihrem Gerät)</li><li>Weiter zur Geräte-Verbindung</li></ol>`;
+}
+
+// ---------- Hauptbereich ----------
+function render() {
+  if (!ST) return;
+  // Eingaben nicht beim Tippen überschreiben
+  const ae = document.activeElement;
+  if (ae && $('#main').contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) { pendingRender = true; return; }
+  pendingRender = false;
+  const fn = { setup: rSetup, lobby: rLobby, board: rBoard, question: rQuestion, judgedWrong: rQuestion, steal: rSteal,
+    stealClosed: rSteal, stealReview: rReview, reveal: rReveal, final: rFinal }[ST.phase];
+  const html = fn ? fn() : '';
+  if (html !== renderedSig) { $('#main').innerHTML = html; renderedSig = html; }
+  tickTimers();
+}
+document.addEventListener('focusout', () => setTimeout(() => { if (pendingRender) render(); }, 50));
+
+function rSetup() {
+  const teams = ST.teams;
+  return `<div class="setup">
+    <div class="card" style="padding:1.1rem">
+      <h2 style="font-size:1.5rem;margin-bottom:.4rem">👥 Schülerinnen & Schüler</h2>
+      <p class="muted" style="margin:.2rem 0 .7rem">Ein Name pro Zeile (einfach aus einer Liste hineinkopieren).</p>
+      <textarea id="names" placeholder="Anna&#10;Ben&#10;Can&#10;…">${esc(ST.students.join('\n'))}</textarea>
+      <div class="row" style="margin-top:.8rem">
+        <label>Anzahl Teams <input type="number" id="tcount" min="2" max="10" value="${teams.length || 4}" style="width:80px"></label>
+        <button class="btn gold big" onclick="doTeams()">🎲 Teams auslosen</button>
+      </div>
+    </div>
+    <div>
+      ${teams.length ? `<div class="row" style="justify-content:space-between;margin-bottom:.8rem">
+          <h2 style="font-size:1.5rem">🎁 Eure Teams</h2>
+          <div class="row"><span class="muted">Tipp: Namen antippen = ins nächste Team verschieben</span>
+          <button class="btn ghost" onclick="act('reshuffle')">🔀 Neu mischen</button></div></div>
+        <div class="teams">${teams.map((t, i) => `
+          <div class="card tcard" style="border-top-color:${t.color}">
+            <input type="text" value="${esc(t.name)}" maxlength="30" onchange="act('renameTeam',{teamId:'${t.id}',name:this.value})" placeholder="Teamname">
+            <div>${t.members.map(m => `<span class="chip" onclick="act('moveMember',{name:${esc(JSON.stringify(m))},toTeamId:'${teams[(i + 1) % teams.length].id}'})">${esc(m)}</span>`).join('')}</div>
+            <div class="muted" style="font-size:.85rem;margin-top:.4rem">${t.members.length} Personen</div>
+          </div>`).join('')}</div>` : `<div class="card" style="padding:2rem;text-align:center"><div style="font-size:4rem">🎄</div><h2>Willkommen zur Weihnachts-Quiz-Show!</h2><p class="muted bigline">Trage links die Namen ein und lose die Teams aus.</p></div>`}
+      <div class="card section"><div class="row" style="justify-content:space-between"><h3>📚 Kategorien im Spiel</h3>${REMOTE ? '' : '<button class="btn small ghost" onclick="openEditor()">✏️ Fragen bearbeiten</button>'}</div><div class="cats">
+        ${ST.allCategories.map(c => `<label><input type="checkbox" ${ST.activeCategories.includes(c.id) ? 'checked' : ''} onchange="setCats()" value="${c.id}">${c.icon} ${esc(c.name)} <span class="muted">(${c.count})</span></label>`).join('')}
+      </div></div>
+      <div class="card section"><h3>⚙️ Spielregeln</h3><div class="settings">
+        <label>Antwortzeit (Sekunden)<input type="number" min="5" max="300" value="${ST.settings.questionTime}" onchange="act('setSettings',{questionTime:this.value})"></label>
+        <label>Steal-Zeit (Sekunden)<input type="number" min="5" max="120" value="${ST.settings.stealTime}" onchange="act('setSettings',{stealTime:this.value})"></label>
+        <label>Abzug bei falscher Antwort<select onchange="act('setSettings',{wrongPenalty:this.value})">
+          ${[[0, 'kein Abzug'], [0.5, 'halbe Punkte'], [1, 'volle Punkte']].map(([v, l]) => `<option value="${v}" ${ST.settings.wrongPenalty == v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label>Punkte beim Stehlen<select onchange="act('setSettings',{stealFactor:this.value})">
+          ${[[1, 'volle Punkte'], [0.5, 'halbe Punkte']].map(([v, l]) => `<option value="${v}" ${ST.settings.stealFactor == v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      </div></div>
+      <div class="row" style="justify-content:flex-end;margin-top:1.2rem">
+        <button class="btn green huge" ${teams.length < 2 ? 'disabled' : ''} onclick="act('openLobby')">Weiter: Geräte verbinden ➜</button>
+      </div>
+    </div></div>`;
+}
+function doTeams() { act('setStudents', { text: $('#names').value, teamCount: $('#tcount').value }); $('#names').blur(); }
+function setCats() { act('setCategories', { ids: [...document.querySelectorAll('.cats input:checked')].map(i => i.value) }); }
+
+function rLobby() {
+  const base = teamUrl(''), local = location.protocol === 'file:';
+  return `<div class="row" style="justify-content:space-between;margin-bottom:1rem">
+      <div><h2 style="font-size:2rem">📱 Teams verbinden</h2>
+      <p class="bigline muted" style="margin:.3rem 0 0">Jedes Team scannt <b class="gold-t">seinen eigenen</b> QR-Code – oder öffnet <b class="gold-t">${esc(base)}</b> und gibt Raum-Code <b class="gold-t" style="letter-spacing:.15em">${esc(ST.roomId)}</b> + Team-Code ein.</p>
+      ${local ? '<p style="color:var(--red-l);font-weight:700">⚠ Diese Seite ist nur lokal geöffnet (file://). Die iPads können sich so nicht verbinden – bitte die Online-Adresse verwenden (siehe Anleitung).</p>' : ''}</div>
+    </div>
+    <div class="lobby">${ST.teams.map(t => {
+      const code = (ST.teamCodes || {})[t.id] || '';
+      return `<div class="card lcard" style="border-top-color:${t.color}">
+        <h3 style="font-size:1.4rem">${esc(t.name)}</h3>
+        <div class="muted" style="font-size:.9rem">${t.members.map(esc).join(', ')}</div>
+        ${t.claimed ? `<div style="font-size:5rem;margin:.6rem 0">✅</div>` : `<div class="qr">${qrSVG(teamUrl(code), 170)}</div>`}
+        <div class="code">${t.claimed ? '' : code}</div>
+        <div><span class="dot ${t.connected ? 'on' : ''}"></span> ${t.connected ? '<b>verbunden</b>' : t.claimed ? 'Gerät getrennt' : 'wartet …'}</div>
+      </div>`; }).join('')}</div>
+    <div class="row" style="justify-content:space-between;margin-top:1.5rem">
+      <button class="btn ghost big" onclick="act('backToSetup')">← Teams bearbeiten</button>
+      <span class="muted bigline">${ST.teams.filter(t => t.connected).length} von ${ST.teams.length} Teams verbunden</span>
+      <button class="btn gold huge" onclick="startGame()">🎵 Quiz starten!</button>
+    </div>`;
+}
+function startGame() { if (!Audio2.musicOn && !TEACHER) toggleMusic(); act('startGame'); }
+
+function rBoard() {
+  const t = teamById(ST.turnTeamId);
+  const n = Math.max(...ST.grid.map(c => c.questions.length));
+  return `<div class="banner">🎯 <b style="background:${t.color}">${esc(t.name)}</b> ist dran – wählt eine Frage!</div>
+    <div class="grid" style="grid-template-columns:repeat(${ST.grid.length},1fr)">
+      ${ST.grid.map(c => `<div class="col" style="--n:${n}"><div class="cathead"><div><span class="ic">${c.icon}</span>${esc(c.name)}</div></div>
+        ${c.questions.map(q => q.played
+          ? `<div class="tile played">${q.points}<div class="who">${q.played.winners && q.played.winners.length ? q.played.winners.map(w => `<i style="background:${teamById(w).color}"></i>`).join('') : '✗'}</div></div>`
+          : `<button class="tile" onclick="pick('${q.id}')">${q.points}${q.type === 'challenge' ? '<span class="tp">💪</span>' : q.type === 'mc' ? '<span class="tp">ABCD</span>' : ''}</button>`).join('')}
+      </div>`).join('')}
+    </div>`;
+}
+function pick(qid) { Audio2.init(); act('selectQuestion', { qid }); }
+
+function qHead(label) {
+  const q = ST.current.q, t = teamById(ST.current.teamId);
+  return `<div class="qhead"><span class="cat">${q.icon} ${esc(q.category)}</span><span class="pts">${q.points}</span>
+    ${label ? `<span class="teamchip" style="background:${t.color}">${label}</span>` : ''}
+    ${q.type === 'challenge' ? '<span class="pill">💪 Sport-Challenge</span>' : q.type === 'mc' ? '<span class="pill">Multiple Choice</span>' : '<span class="pill">Offene Frage</span>'}</div>`;
+}
+function optsHtml(q, markRight) {
+  if (!q.options) return '';
+  return `<div class="opts">${q.options.map((o, i) => `<div class="opt ${markRight ? (i === q.answerIndex ? 'right' : 'dim') : ''}" style="animation-delay:${i * .12}s"><span class="l">${'ABCD'[i]}</span>${esc(o)}</div>`).join('')}</div>`;
+}
+function secretHtml() {
+  if (!TEACHER || !ST.current || !ST.current.q || ST.current.q.answer == null) return '';
+  const q = ST.current.q;
+  return `<div class="secret">🔒 <b>Lösung (nur für dich):</b> ${esc(q.answer)}${q.info ? `<div class="muted" style="margin-top:.3rem">${esc(q.info)}</div>` : ''}</div>`;
+}
+function timerHtml(t, size = 150, key = 'q') {
+  return `<div class="timer" data-timer="${key}" style="width:${size}px;height:${size}px">
+    <svg width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${size / 2 - 10}" fill="rgba(0,0,0,.25)" stroke="rgba(255,255,255,.12)" stroke-width="10"/>
+    <circle class="arc" cx="${size / 2}" cy="${size / 2}" r="${size / 2 - 10}" fill="none" stroke="var(--gold)" stroke-width="10" stroke-linecap="round"/></svg>
+    <div class="num" style="font-size:${size * .36}px">–</div></div>`;
+}
+function rQuestion() {
+  const c = ST.current, q = c.q, t = teamById(c.teamId);
+  const wrong = ST.phase === 'judgedWrong';
+  const ch = q.type === 'challenge';
+  let ctrl;
+  if (!wrong) {
+    ctrl = `<button class="btn green huge" onclick="act('judge',{correct:true})">✔ ${ch ? 'Geschafft' : 'Richtig'}</button>
+      <button class="btn red huge" onclick="act('judge',{correct:false})">✘ ${ch ? 'Nicht geschafft' : 'Falsch'}</button>
+      <span class="sep"></span>
+      ${c.timer.running ? `<button class="btn ghost" onclick="act('timerPause')">⏸ Zeit stoppen</button>` : `<button class="btn ghost" onclick="act('timerResume')">▶ Zeit weiter</button>`}
+      <button class="btn ghost" onclick="act('timerRestart')">↺ Neustart</button>
+      <button class="btn ghost" onclick="act('timerAdd',{sec:10})">+10 s</button>
+      <button class="btn ghost small" onclick="if(confirm('Frage abbrechen und zurück zum Spielfeld? Sie bleibt spielbar.'))act('cancelQuestion')">Abbrechen</button>`;
+  } else {
+    const pen = c.awarded[c.teamId] || 0;
+    ctrl = `<div style="width:100%"><div class="msg">❌ Leider ${ch ? 'nicht geschafft' : 'falsch'}, ${esc(t.name)}!${pen ? ` <span style="color:var(--red-l)">(${pen})</span>` : ''}</div>
+      ${ch ? '<p class="muted bigline">Bei Sport-Challenges gibt es keine Steal-Runde.</p>' : '<p class="bigline">Jetzt können die anderen Teams auf ihren Geräten <b class="gold-t">Punkte stehlen</b>!</p>'}</div>
+      ${ch ? '' : `<button class="btn gold huge" onclick="Audio2.init();act('startSteal')">⚡ Steal-Runde starten (${ST.settings.stealTime} s)</button>`}
+      <button class="btn ghost big" onclick="act('skipSteal')">${ch ? 'Weiter ➜' : 'Ohne Steal auflösen'}</button>`;
+  }
+  return qHead(`${esc(t.name)} ${ch ? 'tritt an' : 'antwortet'}`) + `<div class="qbox"><div>
+      <div class="card qtext">${esc(q.question)}</div>
+      ${optsHtml(q)}
+      ${q.hint ? `<div class="card hint">💡 <b>Tipp:</b> ${esc(q.hint)}</div>` : (q.hasHint && !wrong ? `<div style="margin-top:1rem"><button class="btn ghost" onclick="act('showHint')">💡 Tipp zeigen</button></div>` : '')}
+      ${secretHtml()}
+    </div>${wrong ? '' : timerHtml(c.timer, TEACHER ? 110 : 170, 'q')}</div>
+    <div class="controls">${ctrl}</div>`;
+}
+function rSteal() {
+  const c = ST.current, q = c.q, s = c.steal, open = ST.phase === 'steal';
+  const elig = s.eligible.map(teamById);
+  const count = Object.keys(s.submitted).length;
+  return `${open ? '<div class="steal-title">⚡ STEAL-RUNDE ⚡</div>' : '<div class="steal-title" style="animation:none">⏰ Zeit ist um!</div>'}
+    <p class="bigline" style="text-align:center;margin:.3rem 0 1rem">${open ? 'Gebt eure Antwort jetzt <b class="gold-t">geheim</b> auf eurem Gerät ein!' : `${count} von ${elig.length} Teams haben geantwortet.`}</p>
+    <div class="qbox"><div><div class="card qtext" style="font-size:clamp(1.4rem,2.3vw,2.3rem)">${esc(q.question)}</div>${optsHtml(q)}${secretHtml()}</div>
+      ${open ? timerHtml(s.timer, TEACHER ? 110 : 190, 's') : ''}</div>
+    <div class="status">${elig.map(t => `<div class="card st" style="border-left-color:${t.color}">${esc(t.name)}<span class="s">${s.submitted[t.id] ? '🔒 abgegeben' : open ? '⏳ …' : '— keine'}</span></div>`).join('')}</div>
+    ${TEACHER && s.answers ? `<div class="secret">🔒 <b>Live-Antworten:</b><br>${elig.map(t => `${esc(t.name)}: ${s.answers[t.id] ? esc(s.answers[t.id]) : '–'}`).join('<br>')}</div>` : ''}
+    <div class="controls">${open
+      ? `<button class="btn red big" onclick="act('closeSteal')">⏹ Zeit beenden</button>
+         ${s.timer.running ? `<button class="btn ghost" onclick="act('timerPause')">⏸ Pause</button>` : `<button class="btn ghost" onclick="act('timerResume')">▶ Weiter</button>`}
+         <button class="btn ghost" onclick="act('timerAdd',{sec:10})">+10 s</button>`
+      : `<button class="btn gold huge" onclick="act('revealSteal')" >👀 Antworten aufdecken</button>
+         <button class="btn ghost big" onclick="act('skipSteal')">${count ? 'Überspringen' : 'Lösung zeigen ➜'}</button>`}</div>`;
+}
+function rReview() {
+  const c = ST.current, q = c.q, s = c.steal;
+  const rows = s.eligible.map(teamById); // auch Teams ohne Geräte-Antwort (z. B. mündlich) können gewertet werden
+  const mc = q.type === 'mc';
+  return qHead('') + `<h2 style="font-size:2rem">👀 Die Steal-Antworten</h2>
+    <p class="muted bigline" style="margin:.3rem 0 0">${mc ? 'Multiple Choice wurde automatisch geprüft.' : 'Bitte jede Antwort als richtig ✔ oder falsch ✘ bewerten (Vorschlag ist voreingestellt).'}</p>
+    <div class="ans">${rows.map((t, i) => {
+      const v = s.verdicts[t.id];
+      return `<div class="card arow" style="border-left-color:${t.color};animation-delay:${i * .25}s"><b style="font-size:1.2rem">${esc(t.name)}</b><span class="a">${s.answers[t.id] != null ? esc(s.answers[t.id]) : '<span class="muted" style="font-size:1rem">– keine Antwort übers Gerät –</span>'}</span>
+        <span class="v"><button class="vbtn ok ${v === true ? 'on' : ''}" onclick="act('setVerdict',{teamId:'${t.id}',correct:true})">✔</button>
+        <button class="vbtn no ${v !== true ? 'on' : ''}" onclick="act('setVerdict',{teamId:'${t.id}',correct:false})">✘</button></span></div>`; }).join('')}</div>
+    ${secretHtml()}
+    <div class="controls"><button class="btn gold huge" onclick="act('awardSteal')">🏆 Punkte vergeben & Lösung zeigen</button></div>`;
+}
+function rReveal() {
+  const c = ST.current, q = c.q;
+  const aw = Object.entries(c.awarded || {});
+  const last = !ST.grid.some(cat => cat.questions.some(x => !x.played && x.id !== q.id));
+  return qHead('') + `<div class="card qtext" style="font-size:clamp(1.3rem,2.1vw,2.1rem)">${esc(q.question)}</div>
+    ${optsHtml(q, true)}
+    <div class="card solution"><div class="lbl">✨ Die richtige Lösung</div><div class="val">${esc(q.answer)}</div>${q.info ? `<div class="info">💡 ${esc(q.info)}</div>` : ''}</div>
+    <div class="awards">${aw.length ? aw.map(([id, p]) => `<span class="award" style="background:${teamById(id).color}">${esc(teamById(id).name)} ${p > 0 ? '+' : ''}${p}</span>`).join('') : '<span class="muted bigline">Diesmal gibt es keine Punkte.</span>'}</div>
+    <div class="controls"><span class="sep"></span><button class="btn green huge" onclick="act('nextTurn')">${last ? '🏆 Zur Siegerehrung' : 'Nächste Runde ➜'}</button></div>`;
+}
+function rFinal() {
+  const s = [...ST.teams].sort((a, b) => b.score - a.score);
+  const rk = t => 1 + s.filter(x => x.score > t.score).length; // gleiche Punkte = gleicher Platz
+  // Podest: Plätze 1–3, bei Gleichstand teilen sich Teams eine Stufe
+  const steps = [1, 2, 3].map(n => s.filter(t => rk(t) === n));
+  const place = (list, n) => list.length ? `<div class="pl p${n}"><div style="font-size:2.6rem">${['', '🥇', '🥈', '🥉'][n]}</div>${list.map(t => `<div class="nm" style="color:${t.color}">${esc(t.name)}</div>`).join('')}<div class="pt">${list[0].score} Punkte</div><div class="blk">${n}</div></div>` : '';
+  return `<h2 style="text-align:center;font-size:clamp(2.2rem,4vw,3.6rem)">🎄 Siegerehrung 🎄</h2>
+    <div class="podium">${place(steps[1], 2)}${place(steps[0], 1)}${place(steps[2], 3)}</div>
+    <div class="rank card" style="padding:.5rem 0">${s.map(t => `<div><span>${rk(t)}. <b style="color:${t.color}">${esc(t.name)}</b> <span class="muted" style="font-size:.9rem">${t.members.map(esc).join(', ')}</span></span><b>${t.score}</b></div>`).join('')}</div>
+    <div class="controls" style="justify-content:center">
+      ${ST.questionsLeft ? `<button class="btn ghost big" onclick="act('backToGame')">← Zurück zum Spielfeld</button>` : ''}
+      <button class="btn gold big" onclick="if(confirm('Neues Spiel mit denselben Teams starten? Punkte werden auf 0 gesetzt.'))act('resetGame',{keepTeams:true})">🔁 Neues Spiel (gleiche Teams)</button>
+      <button class="btn ghost big" onclick="if(confirm('Alles zurücksetzen (neue Namen und Teams)?'))act('resetGame',{keepTeams:false})">🆕 Komplett neu</button></div>`;
+}
+
+// ---------- Timer-Anzeige ----------
+let lastSec = {};
+function tickTimers() {
+  if (!ST || !ST.current) return;
+  document.querySelectorAll('[data-timer]').forEach(el => {
+    const key = el.dataset.timer;
+    const t = key === 's' ? (ST.current.steal && ST.current.steal.timer) : ST.current.timer;
+    if (!t) return;
+    const left = timerLeft(t), sec = Math.ceil(left / 1000);
+    el.querySelector('.num').textContent = sec;
+    const arc = el.querySelector('.arc'), r = arc.r.baseVal.value, C = 2 * Math.PI * r;
+    arc.style.strokeDasharray = C; arc.style.strokeDashoffset = C * (1 - Math.min(1, left / t.totalMs));
+    arc.style.stroke = sec <= 5 ? 'var(--red-l)' : 'var(--gold)';
+    el.classList.toggle('low', sec <= 5 && t.running);
+    if (PLAY_SOUNDS && t.running && lastSec[key] !== sec) {
+      if (sec <= 5 && sec > 0) Audio2.sfx('tick');
+      if (sec === 0 && key === 'q' && lastSec[key] > 0) Audio2.sfx('timeup');
+    }
+    lastSec[key] = sec;
+  });
+}
+setInterval(tickTimers, 200);
+
+// ---------- Musik ----------
+function toggleMusic() {
+  if (Audio2.musicOn) Audio2.stopMusic(); else Audio2.startMusic();
+  $('#musicBtn').textContent = Audio2.musicOn ? '⏸ Musik' : '▶ Musik';
+}
+$('#musicBtn').onclick = toggleMusic;
+$('#vol').oninput = e => Audio2.setVolume(Number(e.target.value));
+$('#fsBtn').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => { });
+if (TEACHER) $('#fsBtn').hidden = true;
+
+// ---------- Lehrkraft-Menü ----------
+$('#menuBtn').onclick = () => { $('#drawer').classList.toggle('open'); renderDrawer(); };
+function renderDrawer() {
+  if (!ST) return;
+  const d = $('#drawer');
+  const ae = document.activeElement; if (ae && d.contains(ae) && ae.tagName === 'INPUT') return;
+  d.innerHTML = `<div class="row" style="justify-content:space-between"><h2>⚙ Lehrkraft-Bereich</h2><button class="btn small ghost" onclick="$('#drawer').classList.remove('open')">✕ Schließen</button></div>
+    ${!TEACHER ? `<p class="muted" style="margin:.2rem 0">Achtung: Das Smartboard ist für alle sichtbar. Die Lösungen siehst du geheim auf deinem Handy:</p>
+      <button class="btn small gold" onclick="showTeacherQR()">📱 Lehrkraft-Handy verbinden</button>` : ''}
+    <h3>Punkte korrigieren</h3>
+    ${ST.teams.map(t => `<div class="drow"><span class="n" style="color:${t.color}">${esc(t.name)}</span>
+      <button class="btn small ghost" onclick="act('adjustScore',{teamId:'${t.id}',delta:-100})">−100</button>
+      <button class="btn small ghost" onclick="act('adjustScore',{teamId:'${t.id}',delta:-50})">−50</button>
+      <input type="number" value="${t.score}" onchange="act('setScore',{teamId:'${t.id}',score:this.value})">
+      <button class="btn small ghost" onclick="act('adjustScore',{teamId:'${t.id}',delta:50})">+50</button>
+      <button class="btn small ghost" onclick="act('adjustScore',{teamId:'${t.id}',delta:100})">+100</button></div>`).join('') || '<p class="muted">Noch keine Teams.</p>'}
+    <h3>Wer ist an der Reihe?</h3>
+    <div class="row">${ST.teams.map(t => `<button class="btn small ${t.id === ST.turnTeamId ? 'gold' : 'ghost'}" ${ST.current ? 'disabled' : ''} onclick="act('setTurn',{teamId:'${t.id}'})">${esc(t.name)}</button>`).join('')}</div>
+    <h3>Geräte der Teams</h3>
+    ${ST.teams.map(t => `<div class="drow"><span class="n"><span class="dot ${t.connected ? 'on' : ''}"></span> ${esc(t.name)}</span>
+      <span class="muted">${t.connected ? 'verbunden' : t.claimed ? 'getrennt' : 'frei'}</span>
+      <button class="btn small ghost" onclick="showTeamQR('${t.id}')">QR zeigen</button>
+      ${t.claimed ? `<button class="btn small ghost" onclick="if(confirm('Gerät von ${esc(t.name)} abmelden? Das Team muss sich neu verbinden (neuer Code).'))act('releaseDevice',{teamId:'${t.id}'})">Gerät freigeben</button>` : ''}</div>`).join('')}
+    <p class="muted" style="font-size:.85rem">Akku leer oder falsches Gerät? „Gerät freigeben“ und dann „QR zeigen“ – das Team scannt neu.</p>
+    <h3>Spielablauf</h3>
+    <div class="row">
+      ${ST.current ? `<button class="btn small ghost" onclick="if(confirm('Laufende Frage abbrechen? Vergebene Punkte dieser Frage werden zurückgenommen.'))act('cancelQuestion')">Frage abbrechen</button>` : ''}
+      ${['board', 'question', 'judgedWrong', 'steal', 'stealClosed', 'stealReview', 'reveal'].includes(ST.phase) ? `<button class="btn small gold" onclick="if(confirm('Spiel jetzt beenden und zur Siegerehrung?'))act('endGame')">🏆 Spiel beenden</button>` : ''}
+      ${ST.phase === 'lobby' || ST.phase === 'setup' ? '' : `<button class="btn small ghost" onclick="if(confirm('Neues Spiel mit denselben Teams? Alle Punkte auf 0.'))act('resetGame',{keepTeams:true})">🔁 Neues Spiel (Teams behalten)</button>`}
+      <button class="btn small red" onclick="if(confirm('ALLES zurücksetzen? Namen, Teams und Punkte werden gelöscht.'))act('resetGame',{keepTeams:false})">Alles zurücksetzen</button>
+      ${REMOTE ? '' : `<button class="btn small ghost" onclick="openEditor()">📚 Fragen bearbeiten</button>
+      <button class="btn small ghost" onclick="if(confirm('Neuen Raum erzeugen? Alle Teams müssen ihren QR-Code neu scannen. Nur bei Verbindungsproblemen nötig.')){Engine.newRoom();Host.start(Engine.roomId);onEngineChange();}">📡 Neuer Raum</button>`}
+    </div>
+    ${TEACHER ? qManager() : `<p class="muted" style="font-size:.85rem;margin-top:1.2rem">Fragenliste mit Lösungen und „als gespielt markieren“ gibt es im Lehrkraft-Modus auf dem Handy.</p>`}`;
+}
+function qManager() {
+  return `<h3>Fragen & Lösungen</h3><div class="qlist">${(ST.allQuestions || []).map(c => `<div style="margin-top:.6rem;font-weight:700">${c.icon} ${esc(c.name)}${ST.activeCategories.includes(c.id) ? '' : ' <span class="muted">(nicht im Spiel)</span>'}</div>
+    ${c.questions.map(q => `<div class="q ${q.played ? 'done' : ''}"><b class="gold-t">${q.points}</b><div>${esc(q.question)}<br><span class="gold-t">➜ ${esc(q.answer)}</span></div>
+      <button class="btn small ghost" onclick="act('togglePlayed',{qid:'${q.id}'})">${q.played ? 'freigeben' : 'sperren'}</button></div>`).join('')}`).join('')}</div>`;
+}
+function modal(html) {
+  const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="card">${html}<div style="margin-top:1rem"><button class="btn">Schließen</button></div></div>`;
+  m.onclick = e => { if (e.target === m || e.target.tagName === 'BUTTON') m.remove(); };
+  document.body.appendChild(m);
+}
+function showTeacherQR() {
+  const url = teacherUrl();
+  modal(`<h2>📱 Lehrkraft-Handy</h2><p class="muted">Nur DU scannst diesen Code – er öffnet die Steuerung mit allen Lösungen.</p><div style="background:#fff;display:inline-block;border-radius:12px;padding:6px">${qrSVG(url, 240)}</div><p style="font-size:.85rem;word-break:break-all">${esc(url)}</p>`);
+}
+async function showTeamQR(teamId) {
+  const t = teamById(teamId);
+  const code = (ST.teamCodes || {})[teamId];
+  if (!code) { modal(`<h2>${esc(t.name)}</h2><p>Der Code ist nur in der Lobby und im Lehrkraft-Modus sichtbar.</p>`); return; }
+  const url = teamUrl(code);
+  modal(`<h2 style="color:${t.color}">${esc(t.name)}</h2><div style="background:#fff;display:inline-block;border-radius:12px;padding:6px;margin-top:.6rem">${qrSVG(url, 240)}</div><div class="display" style="font-size:2rem;letter-spacing:.2em;color:var(--gold-l)">${code}</div>`);
+}
+
+startSnow(TEACHER ? 25 : 80);
+boot();
+</script>
+</body>
+</html>
