@@ -84,14 +84,26 @@ function showConnecting(slow) {
 }
 function showJoin(err) {
   sig = '';
-  $('#app').innerHTML = `<div class="center" style="margin-top:6vh"><div class="emoji">🎄</div>
-    <h1 style="font-size:2rem;margin:.3rem 0">Weihnachts-Quiz-Show</h1><p class="muted">Scannt euren QR-Code am Smartboard – oder gebt die Codes ein.</p></div>
-    <div class="card box"><label class="muted">Raum-Code (6 Zeichen)</label><input class="codein" id="room" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="RAUM" value="${esc(ROOM)}">
-    <label class="muted" style="display:block;margin-top:.8rem">Team-Code (4 Zeichen)</label><input class="codein" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="TEAM">
+  const attrs = 'autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next"';
+  $('#app').innerHTML = `<div class="center" style="margin-top:5vh"><div class="emoji">🎄</div>
+    <h1 style="font-size:2rem;margin:.3rem 0">Weihnachts-Quiz-Show</h1><p class="muted">Gebt die beiden Codes vom Smartboard ein.</p></div>
+    <div class="card box"><label class="muted" for="room">Raum-Code (6 Zeichen)</label><input class="codein" id="room" maxlength="6" ${attrs} placeholder="······" value="${esc(ROOM)}">
+    <label class="muted" for="code" style="display:block;margin-top:.9rem">Team-Code (4 Zeichen – steht auf eurer Teamkarte)</label><input class="codein" id="code" maxlength="4" ${attrs} enterkeyhint="go" placeholder="····">
     <button class="btn gold big full" id="go">Beitreten</button>
     ${err ? `<p style="color:#ff9a8f;font-weight:700;margin-top:.8rem">${esc(err)}</p>` : ''}</div>`;
-  const go = () => { const r = $('#room').value, c = $('#code').value; if (r.trim().length < 6 || c.trim().length < 4) return toast('Bitte beide Codes eingeben.', 'err'); connectTo(r, c); };
-  $('#go').onclick = go; $('#code').onkeydown = e => { if (e.key === 'Enter') go(); };
+  const room = $('#room'), code = $('#code');
+  const tidy = el => { const v = el.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (el.value !== v) el.value = v; };
+  room.oninput = () => { tidy(room); if (room.value.length === 6) code.focus(); };
+  code.oninput = () => tidy(code);
+  const go = () => {
+    if (room.value.length < 6) { room.focus(); return toast('Bitte den 6-stelligen Raum-Code eingeben.', 'err'); }
+    if (code.value.length < 4) { code.focus(); return toast('Bitte den 4-stelligen Team-Code eingeben.', 'err'); }
+    connectTo(room.value, code.value);
+  };
+  $('#go').onclick = go;
+  room.onkeydown = e => { if (e.key === 'Enter') code.focus(); };
+  code.onkeydown = e => { if (e.key === 'Enter') go(); };
+  (ROOM ? code : room).focus();
 }
 function kicked() {
   Client.stop(); ST = null; connecting = false;

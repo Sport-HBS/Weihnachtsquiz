@@ -55,6 +55,14 @@
   .lcard .qr { background: #fff; border-radius: 12px; padding: 6px; display: inline-block; margin: .5rem 0; }
   .lcard .code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.9rem; letter-spacing: .25em; font-weight: 800; color: var(--gold-l); }
   .bigline { font-size: 1.25rem; }
+  .joinsteps { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 1rem; padding: 1.1rem 1.3rem; margin-bottom: 1.1rem; border: 2px solid var(--gold); }
+  .joinsteps > div { display: flex; gap: .9rem; align-items: center; }
+  .joinsteps .n { flex: none; width: 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--gold); color: #2a1e00; display: grid; place-items: center; font-family: var(--display); font-weight: 800; font-size: 1.4rem; }
+  .lbl { color: var(--muted); font-size: .95rem; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; }
+  .joinsteps .addr { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: clamp(1.4rem, 2vw, 2.1rem); font-weight: 800; color: var(--gold-l); word-break: break-all; }
+  .joinsteps .room { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 2.8rem; font-weight: 800; letter-spacing: .2em; color: var(--gold-l); }
+  .joinsteps .hintc { font-size: 1.3rem; font-weight: 600; }
+  .lcard .code.big { font-size: 3rem; margin: .1rem 0 .4rem; }
 
   /* Spielfeld */
   .banner { font-family: var(--display); font-size: 2rem; margin-bottom: 1rem; text-align: center; }
@@ -245,6 +253,10 @@ function pageUrl(file, params) {
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
   return u.href;
 }
+// Kurze Adresse zum Abtippen (ohne https:// und ohne Dateinamen) – index.html leitet zur Teamseite weiter
+const shortAddr = () => { const u = new URL('.', location.href); return (u.host + u.pathname).replace(/\/$/, ''); };
+let showQR = localStorage.getItem('wq_showQR') === '1';
+function toggleQR() { showQR = !showQR; localStorage.setItem('wq_showQR', showQR ? '1' : '0'); renderedSig = ''; render(); }
 const teamUrl = code => pageUrl('team.html', code ? { r: ST.roomId, c: code } : {});
 const teacherUrl = () => pageUrl('board.html', { r: ST.roomId, key: ST.hostKey });
 const teamById = id => ST.teams.find(t => t.id === id) || { name: '?', color: '#888' };
@@ -423,19 +435,23 @@ function doTeams() { act('setStudents', { text: $('#names').value, teamCount: $(
 function setCats() { act('setCategories', { ids: [...document.querySelectorAll('.cats input:checked')].map(i => i.value) }); }
 
 function rLobby() {
-  const base = teamUrl(''), local = location.protocol === 'file:';
-  return `<div class="row" style="justify-content:space-between;margin-bottom:1rem">
-      <div><h2 style="font-size:2rem">📱 Teams verbinden</h2>
-      <p class="bigline muted" style="margin:.3rem 0 0">Jedes Team scannt <b class="gold-t">seinen eigenen</b> QR-Code – oder öffnet <b class="gold-t">${esc(base)}</b> und gibt Raum-Code <b class="gold-t" style="letter-spacing:.15em">${esc(ST.roomId)}</b> + Team-Code ein.</p>
-      ${local ? '<p style="color:var(--red-l);font-weight:700">⚠ Diese Seite ist nur lokal geöffnet (file://). Die iPads können sich so nicht verbinden – bitte die Online-Adresse verwenden (siehe Anleitung).</p>' : ''}</div>
+  const local = location.protocol === 'file:';
+  return `<div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:1rem">
+      <h2 style="font-size:2rem">📱 Teams verbinden</h2>
+      <button class="btn small ghost" onclick="toggleQR()">${showQR ? 'QR-Codes ausblenden' : 'QR-Codes zusätzlich anzeigen'}</button></div>
+    ${local ? '<p style="color:var(--red-l);font-weight:700">⚠ Diese Seite ist nur lokal geöffnet (file://). Die iPads können sich so nicht verbinden – bitte die Online-Adresse verwenden (siehe Anleitung).</p>' : ''}
+    <div class="card joinsteps">
+      <div><span class="n">1</span><div><div class="lbl">Safari öffnen und oben eintippen</div><div class="addr">${esc(shortAddr())}</div></div></div>
+      <div><span class="n">2</span><div><div class="lbl">Raum-Code</div><div class="room">${esc(ST.roomId)}</div></div></div>
+      <div><span class="n">3</span><div><div class="lbl">Team-Code</div><div class="hintc">steht auf eurer Teamkarte ↓</div></div></div>
     </div>
     <div class="lobby">${ST.teams.map(t => {
       const code = (ST.teamCodes || {})[t.id] || '';
       return `<div class="card lcard" style="border-top-color:${t.color}">
         <h3 style="font-size:1.4rem">${esc(t.name)}</h3>
         <div class="muted" style="font-size:.9rem">${t.members.map(esc).join(', ')}</div>
-        ${t.claimed ? `<div style="font-size:5rem;margin:.6rem 0">✅</div>` : `<div class="qr">${qrSVG(teamUrl(code), 170)}</div>`}
-        <div class="code">${t.claimed ? '' : code}</div>
+        ${t.claimed ? `<div style="font-size:4.5rem;margin:.6rem 0">✅</div>`
+          : `<div class="lbl" style="margin-top:.8rem">Team-Code</div><div class="code big">${code}</div>${showQR ? `<div class="qr">${qrSVG(teamUrl(code), 130)}</div>` : ''}`}
         <div><span class="dot ${t.connected ? 'on' : ''}"></span> ${t.connected ? '<b>verbunden</b>' : t.claimed ? 'Gerät getrennt' : 'wartet …'}</div>
       </div>`; }).join('')}</div>
     <div class="row" style="justify-content:space-between;margin-top:1.5rem">
@@ -619,9 +635,9 @@ function renderDrawer() {
     <h3>Geräte der Teams</h3>
     ${ST.teams.map(t => `<div class="drow"><span class="n"><span class="dot ${t.connected ? 'on' : ''}"></span> ${esc(t.name)}</span>
       <span class="muted">${t.connected ? 'verbunden' : t.claimed ? 'getrennt' : 'frei'}</span>
-      <button class="btn small ghost" onclick="showTeamQR('${t.id}')">QR zeigen</button>
+      <button class="btn small ghost" onclick="showTeamQR('${t.id}')">Codes zeigen</button>
       ${t.claimed ? `<button class="btn small ghost" onclick="if(confirm('Gerät von ${esc(t.name)} abmelden? Das Team muss sich neu verbinden (neuer Code).'))act('releaseDevice',{teamId:'${t.id}'})">Gerät freigeben</button>` : ''}</div>`).join('')}
-    <p class="muted" style="font-size:.85rem">Akku leer oder falsches Gerät? „Gerät freigeben“ und dann „QR zeigen“ – das Team scannt neu.</p>
+    <p class="muted" style="font-size:.85rem">Akku leer oder falsches Gerät? „Gerät freigeben“ und dann „Codes zeigen“ – das Team gibt die Codes neu ein.</p>
     <h3>Spielablauf</h3>
     <div class="row">
       ${ST.current ? `<button class="btn small ghost" onclick="if(confirm('Laufende Frage abbrechen? Vergebene Punkte dieser Frage werden zurückgenommen.'))act('cancelQuestion')">Frage abbrechen</button>` : ''}
@@ -650,9 +666,13 @@ function showTeacherQR() {
 async function showTeamQR(teamId) {
   const t = teamById(teamId);
   const code = (ST.teamCodes || {})[teamId];
-  if (!code) { modal(`<h2>${esc(t.name)}</h2><p>Der Code ist nur in der Lobby und im Lehrkraft-Modus sichtbar.</p>`); return; }
-  const url = teamUrl(code);
-  modal(`<h2 style="color:${t.color}">${esc(t.name)}</h2><div style="background:#fff;display:inline-block;border-radius:12px;padding:6px;margin-top:.6rem">${qrSVG(url, 240)}</div><div class="display" style="font-size:2rem;letter-spacing:.2em;color:var(--gold-l)">${code}</div>`);
+  modal(`<h2 style="color:${t.color}">${esc(t.name)} neu verbinden</h2>
+    <div style="text-align:left;font-size:1.25rem;line-height:1.7;margin-top:.8rem">
+      1. Safari: <b class="gold-t" style="font-family:ui-monospace,monospace">${esc(shortAddr())}</b><br>
+      2. Raum-Code: <b class="gold-t" style="font-family:ui-monospace,monospace;letter-spacing:.15em">${esc(ST.roomId)}</b><br>
+      3. Team-Code: <b class="gold-t" style="font-family:ui-monospace,monospace;letter-spacing:.15em;font-size:1.6rem">${esc(code)}</b></div>
+    ${t.claimed ? '<p class="muted">Dieses Team ist noch mit einem Gerät verknüpft. Für ein anderes Gerät erst „Gerät freigeben“ drücken (neuer Code).</p>' : ''}
+    ${showQR ? `<div style="background:#fff;display:inline-block;border-radius:12px;padding:6px;margin-top:.6rem">${qrSVG(teamUrl(code), 200)}</div>` : ''}`);
 }
 
 startSnow(TEACHER ? 25 : 80);
