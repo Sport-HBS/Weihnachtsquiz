@@ -37,7 +37,7 @@ const Engine = (() => {
     return {
       roomId: (keep && keep.roomId) || codeN(6),
       hostKey: (keep && keep.hostKey) || rid(4),
-      settings: (keep && keep.settings) || { questionTime: 30, stealTime: 15, wrongPenalty: 0.5, stealFactor: 1 },
+      settings: (keep && keep.settings) || { questionTime: 30, stealTime: 15, wrongPenalty: 0.5, stealFactor: 1, challengePrep: 60 },
       students: [], teams: [], activeCategories: Q.categories.map(c => c.id),
       phase: 'setup', played: {}, turn: 0, current: null, events: [], eventSeq: (keep && keep.eventSeq) || 0, leader: null,
     };
@@ -45,6 +45,8 @@ const Engine = (() => {
   function load() {
     try { S = JSON.parse(localStorage.getItem(STORE)); } catch { S = null; }
     if (!S || !S.roomId) S = fresh();
+    if (S.settings.challengePrep == null) S.settings.challengePrep = 60;
+    if (S.roundCount == null) S.roundCount = 0;
     if (S.phase === 'steal' && S.current && S.current.steal) {
       if (timerRemaining(S.current.steal.timer) <= 0) S.phase = 'stealClosed'; else scheduleStealClose();
     }
@@ -63,6 +65,10 @@ const Engine = (() => {
     if (nl && nl !== S.leader) emit({ type: 'lead', teamId: nl });
     S.leader = nl;
   }
+  const openCount = () => Q.categories.filter(c => S.activeCategories.includes(c.id)).reduce((n, c) => n + c.questions.filter(q => !S.played[q.id]).length, 0);
+  // Gleich viele Fragen für alle: Reichen die übrigen Fragen nicht mehr für eine volle Runde, spielen alle Teams sie gleichzeitig.
+  const finalForAll = () => !!S.teams.length && (S.roundCount || 0) === 0 && openCount() > 0 && openCount() < S.teams.length;
+  const turnId = () => (finalForAll() || (S.current && S.current.allMode) || !activeTeam()) ? null : activeTeam().id;
   const openLeft = () => Q.categories.filter(c => S.activeCategories.includes(c.id)).some(c => c.questions.some(q => !S.played[q.id]));
 
   // Timer
@@ -101,7 +107,7 @@ const Engine = (() => {
     const f = findQ(cur.qid); if (!f) return null;
     const { q, c } = f, revealed = S.phase === 'reveal';
     const v = { id: q.id, category: c.name, icon: c.icon, points: q.points, type: q.type, question: q.question,
-      options: q.type === 'mc' ? q.options : null, hint: cur.hintShown ? (q.hint || null) : null, hasHint: !!q.hint };
+      options: q.type === 'mc' ? q.options : null, hint: cur.hintShown ? (q.hint || null) : null, hasHint: !!q.hint, time: q.time || null };
     if (full || revealed) { v.answer = q.type === 'mc' ? q.options[q.answer] : q.answer; v.answerIndex = q.type === 'mc' ? q.answer : null; v.info = q.info || null; }
     return v;
   }
@@ -109,7 +115,7 @@ const Engine = (() => {
     const cur = S.current;
     const v = {
       role: full ? 'teacher' : 'board', phase: S.phase, settings: S.settings, students: S.students,
-      teams: pubTeams(), turnTeamId: activeTeam() ? activeTeam().id : null, grid: grid(),
+      teams: pubTeams(), turnTeamId: turnId(), grid: grid(), finalForAll: finalForAll(), openCount: openCount(),
       allCategories: Q.categories.map(c => ({ id: c.id, name: c.name, icon: c.icon, count: c.questions.length })),
       activeCategories: S.activeCategories, questionsLeft: openLeft(), events: S.events, serverNow: now(),
       roomId: S.roomId, hostKey: S.hostKey, teamCodes: Object.fromEntries(S.teams.map(t => [t.id, t.code])),
@@ -117,7 +123,8 @@ const Engine = (() => {
     if (full) v.allQuestions = Q.categories.map(c => ({ id: c.id, name: c.name, icon: c.icon,
       questions: c.questions.map(q => ({ id: q.id, points: q.points, type: q.type, question: q.question, answer: q.type === 'mc' ? q.options[q.answer] : q.answer, played: S.played[q.id] || null })) }));
     if (cur) {
-      v.current = { teamId: cur.teamId, timer: cur.timer, hintShown: cur.hintShown, result: cur.result, q: qView(full), awarded: cur.awarded || {}, steal: null };
+      v.current = { teamId: cur.teamId, timer: cur.timer, hintShown: cur.hintShown, result: cur.result, q: qView(full), awarded: cur.awarded || {}, steal: null,
+        allMode: !!cur.allMode, exercise: !!cur.exercise, mainAnswer: cur.mainAnswer ?? null };
       if (cur.steal) {
         const open = full || S.phase === 'stealReview' || S.phase === 'reveal';
         v.current.steal = {
@@ -135,13 +142,14 @@ const Engine = (() => {
     if (!t) return { role: 'team', phase: 'kicked', serverNow: now() };
     const cur = S.current;
     const v = { role: 'team', phase: S.phase, me: { id: t.id, name: t.name, color: t.color, score: t.score, members: t.members },
-      teams: pubTeams(false), turnTeamId: activeTeam() ? activeTeam().id : null,
+      teams: pubTeams(false), turnTeamId: turnId(), finalForAll: finalForAll(),
       events: S.events.filter(e => e.type === 'points' || e.type === 'lead' || e.type === 'stealStart'), serverNow: now() };
     if (cur && ['question', 'judgedWrong', 'steal', 'stealClosed', 'stealReview', 'reveal'].includes(S.phase)) {
-      v.current = { teamId: cur.teamId, timer: cur.timer, q: qView(false), result: cur.result };
+      v.current = { teamId: cur.teamId, timer: cur.timer, q: qView(false), result: cur.result, allMode: !!cur.allMode, exercise: !!cur.exercise,
+        mainAnswer: cur.mainAnswer ?? null, canAnswerMain: S.phase === 'question' && t.id === cur.teamId && cur.q_type === 'mc' && cur.mainAnswer == null };
       if (cur.steal) {
         const mine = cur.steal.answers[t.id];
-        v.current.steal = { timer: cur.steal.timer, canAnswer: S.phase === 'steal' && t.id !== cur.teamId && !mine,
+        v.current.steal = { timer: cur.steal.timer, canAnswer: S.phase === 'steal' && t.id !== cur.teamId && !mine && cur.q_type !== 'challenge',
           eligible: t.id !== cur.teamId, myAnswer: mine ? mine.display : null };
       }
       if (S.phase === 'reveal') v.current.myPoints = (cur.awarded || {})[t.id] || 0;
@@ -175,22 +183,47 @@ const Engine = (() => {
       if (s.questionTime != null) st.questionTime = Math.max(5, Math.min(300, Number(s.questionTime) || 30));
       if (s.stealTime != null) st.stealTime = Math.max(5, Math.min(120, Number(s.stealTime) || 15));
       if (s.wrongPenalty != null) st.wrongPenalty = Math.max(0, Math.min(1, Number(s.wrongPenalty)));
+      if (s.challengePrep != null) st.challengePrep = Math.max(10, Math.min(600, Number(s.challengePrep) || 60));
       if (s.stealFactor != null) st.stealFactor = Math.max(0, Math.min(1, Number(s.stealFactor)));
     },
     setCategories({ ids }) { const v = Q.categories.map(c => c.id); S.activeCategories = v.filter(id => (ids || []).includes(id)); if (!S.activeCategories.length) S.activeCategories = v; },
     openLobby() { if (S.teams.length < 2) throw new Error('Erst Teams bilden.'); S.phase = 'lobby'; },
     backToSetup() { if (['lobby', 'setup'].includes(S.phase)) S.phase = 'setup'; },
-    startGame() { if (S.teams.length < 2) throw new Error('Erst Teams bilden.'); S.phase = 'board'; S.turn = rnd(S.teams.length); S.current = null; emit({ type: 'sfx', sound: 'start' }); },
+    startGame() { if (S.teams.length < 2) throw new Error('Erst Teams bilden.'); S.phase = 'board'; S.turn = rnd(S.teams.length); S.roundCount = 0; S.current = null; emit({ type: 'sfx', sound: 'start' }); },
     selectQuestion({ qid }) {
       if (S.phase !== 'board') throw new Error('Gerade kann keine Frage gewählt werden.');
       const f = findQ(qid); if (!f) throw new Error('Frage nicht gefunden.');
       if (S.played[qid]) throw new Error('Frage wurde schon gespielt.');
-      S.current = { qid, teamId: activeTeam().id, timer: makeTimer(f.q.time || S.settings.questionTime), hintShown: false, steal: null, result: null, awarded: {} };
+      const ch = f.q.type === 'challenge';
+      if (finalForAll()) {
+        // Frage für alle Teams gleichzeitig (läuft wie eine Steal-Runde mit allen Teams)
+        const sec = ch ? (f.q.time || S.settings.challengePrep) : S.settings.questionTime;
+        S.current = { qid, teamId: null, allMode: true, q_type: f.q.type, timer: makeTimer(sec), hintShown: false, result: null, awarded: {},
+          steal: { timer: makeTimer(sec, !ch), answers: {}, verdicts: {} } };
+        S.phase = 'steal'; emit({ type: 'stealStart' }); emit({ type: 'sfx', sound: 'steal' });
+        return;
+      }
+      S.current = { qid, teamId: activeTeam().id, q_type: f.q.type, timer: makeTimer(ch ? S.settings.challengePrep : (f.q.time || S.settings.questionTime)),
+        exercise: false, hintShown: false, steal: null, result: null, awarded: {}, mainAnswer: null };
       S.phase = 'question'; emit({ type: 'sfx', sound: 'open' });
     },
     timerPause() { if (!S.current) return; pauseTimer(S.phase === 'steal' ? S.current.steal.timer : S.current.timer); if (S.phase === 'steal') clearTimeout(stealTimeout); },
     timerResume() { if (!S.current) return; resumeTimer(S.phase === 'steal' ? S.current.steal.timer : S.current.timer); },
-    timerRestart() { if (!S.current || S.phase !== 'question') return; const f = findQ(S.current.qid); S.current.timer = makeTimer(f.q.time || S.settings.questionTime); },
+    timerRestart() {
+      if (!S.current || S.phase !== 'question') return;
+      const q = findQ(S.current.qid).q;
+      S.current.timer = makeTimer(q.type === 'challenge' ? (S.current.exercise ? (q.time || 60) : S.settings.challengePrep) : (q.time || S.settings.questionTime));
+    },
+    startExercise() {
+      // Zweiter Timer bei Sport-Challenges: erst Vorbereitung, dann die eigentliche Übung
+      if (!S.current) return;
+      const q = findQ(S.current.qid).q;
+      if (q.type !== 'challenge') return;
+      S.current.exercise = true;
+      const t = makeTimer(q.time || 60);
+      if (S.current.allMode) S.current.steal.timer = t; else S.current.timer = t;
+      emit({ type: 'sfx', sound: 'start' });
+    },
     timerAdd({ sec }) { if (!S.current) return; addTime(S.phase === 'steal' ? S.current.steal.timer : S.current.timer, Number(sec) || 10); },
     showHint() { if (S.current) S.current.hintShown = true; },
     judge({ correct }) {
@@ -208,6 +241,7 @@ const Engine = (() => {
       checkLeader();
     },
     startSteal() {
+      if (S.current && S.current.allMode) throw new Error('Diese Frage spielen ohnehin alle Teams.');
       if (S.phase !== 'judgedWrong') throw new Error('Steal-Runde nur nach falscher Antwort.');
       if (findQ(S.current.qid).q.type === 'challenge') throw new Error('Bei Sport-Challenges gibt es keine Steal-Runde.');
       S.current.steal = { timer: makeTimer(S.settings.stealTime), answers: {}, verdicts: {} };
@@ -222,7 +256,7 @@ const Engine = (() => {
     },
     awardSteal() {
       if (S.phase !== 'stealReview') throw new Error('Gerade nicht möglich.');
-      const f = findQ(S.current.qid), pts = Math.round(f.q.points * S.settings.stealFactor);
+      const f = findQ(S.current.qid), pts = S.current.allMode ? f.q.points : Math.round(f.q.points * S.settings.stealFactor);
       let w = 0;
       for (const [tid, ok] of Object.entries(S.current.steal.verdicts)) if (ok && tid !== S.current.teamId) { S.current.awarded[tid] = pts; addPoints(tid, pts, 'steal'); w++; }
       S.current.result = w ? 'stolen' : 'wrong'; emit({ type: 'sfx', sound: w ? 'correct' : 'wrong' }); checkLeader(); S.phase = 'reveal';
@@ -232,7 +266,8 @@ const Engine = (() => {
       if (S.phase !== 'reveal') throw new Error('Erst die Lösung zeigen.');
       const c = S.current;
       S.played[c.qid] = { teamId: c.teamId, result: c.result, winners: Object.keys(c.awarded).filter(k => c.awarded[k] > 0) };
-      S.current = null; S.turn = (S.turn + 1) % S.teams.length;
+      if (!c.allMode) { S.turn = (S.turn + 1) % S.teams.length; S.roundCount = ((S.roundCount || 0) + 1) % S.teams.length; }
+      S.current = null;
       S.phase = openLeft() ? 'board' : 'final'; if (S.phase === 'final') emit({ type: 'sfx', sound: 'fanfare' });
     },
     cancelQuestion() {
@@ -253,7 +288,7 @@ const Engine = (() => {
     backToGame() { if (S.phase === 'final' && openLeft()) S.phase = 'board'; },
     resetGame({ keepTeams }) {
       clearTimeout(stealTimeout);
-      if (keepTeams) { for (const t of S.teams) t.score = 0; S.played = {}; S.current = null; S.turn = 0; S.leader = null; S.events = []; S.phase = 'lobby'; }
+      if (keepTeams) { for (const t of S.teams) t.score = 0; S.played = {}; S.current = null; S.turn = 0; S.roundCount = 0; S.leader = null; S.events = []; S.phase = 'lobby'; }
       else { const ids = S.teams.map(t => t.id); S = fresh(S); ids.forEach(id => Engine.onKick(id)); }
     },
   };
@@ -265,6 +300,22 @@ const Engine = (() => {
       const n = String(name || '').trim().slice(0, 30); if (!n) throw new Error('Name fehlt.');
       t.name = n; t.customName = true;
     },
+    answerMain(t, { value }) {
+      // Das aktive Team tippt bei Multiple Choice die Antwort selbst auf dem iPad an
+      const cur = S.current;
+      if (S.phase !== 'question' || !cur || cur.teamId !== t.id) throw new Error('Ihr seid gerade nicht dran.');
+      const q = findQ(cur.qid).q;
+      if (q.type !== 'mc') throw new Error('Diese Frage beantwortet ihr mündlich.');
+      if (cur.mainAnswer != null) throw new Error('Ihr habt schon geantwortet.');
+      const i = Number(value);
+      if (!(i >= 0 && i < q.options.length)) throw new Error('Ungültige Auswahl.');
+      cur.mainAnswer = i; pauseTimer(cur.timer);
+      emit({ type: 'sfx', sound: 'submit', teamId: t.id });
+      // kurze Spannungspause, dann automatisch auswerten
+      setTimeout(() => {
+        if (S.phase === 'question' && S.current === cur) { try { host.judge({ correct: i === q.answer }); } catch { } changed(); }
+      }, 2200);
+    },
     submitSteal(t, { value }) {
       if (S.phase !== 'steal' || !S.current || !S.current.steal) throw new Error('Die Antwortzeit ist vorbei.');
       if (t.id === S.current.teamId) throw new Error('Euer Team darf bei dieser Frage nicht stehlen.');
@@ -272,6 +323,7 @@ const Engine = (() => {
       if (st.timer.running && timerRemaining(st.timer) <= 0) throw new Error('Die Antwortzeit ist vorbei.');
       if (st.answers[t.id]) throw new Error('Ihr habt schon geantwortet.');
       const q = findQ(S.current.qid).q;
+      if (q.type === 'challenge') throw new Error('Bei der Challenge bewertet die Lehrkraft.');
       let display;
       if (q.type === 'mc') {
         const i = Number(value);

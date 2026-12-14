@@ -71,7 +71,7 @@
   .col { display: grid; grid-template-rows: auto repeat(var(--n), 1fr); gap: .8rem; }
   .cathead { text-align: center; padding: .6rem .4rem; border-radius: 14px; background: linear-gradient(180deg, var(--green-600), var(--green-700)); border: 1px solid var(--card-b); font-weight: 700; font-size: 1.05rem; line-height: 1.15; min-height: 4.6em; display: grid; place-items: center; }
   .cathead .ic { font-size: 1.7rem; display: block; }
-  .tile { border: 0; border-radius: 16px; cursor: pointer; font-family: var(--display); font-weight: 800; font-size: clamp(1.6rem, 2.6vw, 2.6rem); color: var(--gold-l);
+  .tile { display: grid; place-items: center; border: 0; border-radius: 16px; cursor: pointer; font-family: var(--display); font-weight: 800; font-size: clamp(1.6rem, 2.6vw, 2.6rem); color: var(--gold-l);
     background: radial-gradient(circle at 30% 20%, #8e2a21, #5d150f); box-shadow: inset 0 0 0 2px rgba(240, 215, 122, .5), 0 6px 0 #3a0b07; transition: transform .12s; position: relative; }
   .tile:hover { transform: translateY(-2px); }
   .tile:active { transform: translateY(3px); box-shadow: inset 0 0 0 2px rgba(240, 215, 122, .5), 0 2px 0 #3a0b07; }
@@ -92,6 +92,12 @@
   .opt .l { font-family: var(--display); width: 1.8em; height: 1.8em; border-radius: 50%; display: grid; place-items: center; background: var(--gold); color: #2a1e00; flex: none; }
   .opt.right { background: rgba(52, 164, 108, .35); border-color: #4ade80; }
   .opt.dim { opacity: .4; }
+  .opt.picked { border-color: var(--gold); background: rgba(212, 175, 55, .28); animation: pickpulse .6s infinite alternate; }
+  @keyframes pickpulse { to { box-shadow: 0 0 30px rgba(212, 175, 55, .55); } }
+  .opt .tagp { margin-left: auto; font-size: .7em; background: var(--gold); color: #2a1e00; padding: .2em .6em; border-radius: 99px; }
+  .opt.struck { opacity: .45; text-decoration: line-through; text-decoration-color: var(--red-l); text-decoration-thickness: 3px; }
+  .tlabel { text-align: center; font-weight: 700; color: var(--gold-l); margin-top: .4rem; letter-spacing: .05em; }
+  .ipadnote { margin-top: 1rem; font-size: 1.2rem; padding: .7rem 1rem; border-radius: 12px; background: rgba(255,255,255,.07); display: inline-block; }
   .hint { margin-top: 1rem; padding: .9rem 1.2rem; font-size: 1.35rem; border-left: 5px solid var(--gold); }
   .controls { display: flex; gap: .9rem; flex-wrap: wrap; margin-top: 1.4rem; align-items: center; }
   .controls .sep { flex: 1; }
@@ -101,7 +107,7 @@
   .st { padding: .9rem 1rem; display: flex; align-items: center; gap: .7rem; font-size: 1.2rem; font-weight: 700; border-left: 6px solid; }
   .st .s { margin-left: auto; }
   .ans { display: grid; gap: .7rem; margin-top: 1rem; }
-  .arow { display: grid; grid-template-columns: 220px 1fr auto; gap: 1rem; align-items: center; padding: .8rem 1rem; border-left: 6px solid; animation: tin .4s backwards; }
+  .arow { display: grid; grid-template-columns: 220px 1fr auto; gap: 1rem; align-items: center; padding: .8rem 1rem; border-left: 6px solid; }
   .arow .a { font-size: 1.45rem; font-weight: 600; }
   .arow .v { display: flex; gap: .5rem; }
   .vbtn { border: 2px solid rgba(255, 255, 255, .3); background: transparent; color: var(--cream); border-radius: 12px; padding: .5em .9em; font-size: 1.1rem; font-weight: 700; cursor: pointer; }
@@ -229,6 +235,8 @@
 <script src="engine.js"></script>
 <script src="net.js"></script>
 <script src="fragen.enc.js"></script>
+<script src="fragen2.enc.js"></script>
+<script src="fragen-eigene.enc.js" onerror="this.remove()"></script>
 <script src="editor.js"></script>
 <script>
 'use strict';
@@ -297,23 +305,55 @@ function setPeerStatus(s) {
   const [txt, cls] = map[s] || ['…', ''];
   el.textContent = txt; el.className = 'pill ' + cls;
 }
+function questionSets() {
+  const sets = (window.FRAGEN_SETS || []).slice();
+  if (window.FRAGEN_VERSCHLUESSELT) sets.unshift({ name: 'Fragen', enc: window.FRAGEN_VERSCHLUESSELT });
+  return sets;
+}
+let lastPw = '';
 async function showUnlock(err) {
+  const sets = questionSets();
   $('#main').innerHTML = `<div class="card" style="max-width:560px;margin:8vh auto;padding:2rem;text-align:center">
     <div style="font-size:3.5rem">🔐</div><h2 style="font-size:1.8rem;margin:.3rem 0">Fragen freischalten</h2>
-    <p class="muted">Die Fragen und Lösungen sind verschlüsselt, damit niemand sie vorher im Internet nachlesen kann. Bitte das Lehrkraft-Passwort eingeben (nur einmal pro Smartboard nötig).</p>
+    <p class="muted">Die Fragen und Lösungen sind verschlüsselt, damit niemand sie vorher im Internet nachlesen kann. Bitte Fragenset wählen und das Lehrkraft-Passwort eingeben.</p>
+    ${sets.length > 1 ? `<select id="setSel" style="width:100%;font-size:1.15rem;margin:.4rem 0">${sets.map((x, i) => `<option value="${i}">${esc(x.name)}</option>`).join('')}</select>` : ''}
     <input type="password" id="pw" placeholder="Passwort" style="width:100%;font-size:1.2rem;margin:.6rem 0" autocomplete="off">
     <button class="btn gold big" id="unlockBtn" style="width:100%">Freischalten</button>
     ${err ? `<p style="color:var(--red-l);font-weight:700">${esc(err)}</p>` : ''}
     <p class="muted" style="font-size:.9rem;margin-top:1rem">Oder <a href="#" id="importLink" style="color:var(--gold-l)">eigene Fragen-Datei (.json) laden</a></p></div>`;
   const go = async () => {
     try {
-      if (!window.FRAGEN_VERSCHLUESSELT) throw new Error('Datei fragen.enc.js fehlt.');
-      const q = await Crypt.decrypt(window.FRAGEN_VERSCHLUESSELT, $('#pw').value);
-      localStorage.setItem(QSTORE, JSON.stringify(q)); startHost(q);
+      if (!sets.length) throw new Error('Datei fragen.enc.js fehlt.');
+      const set = sets[Number(($('#setSel') || { value: 0 }).value)];
+      const q = await Crypt.decrypt(set.enc, $('#pw').value);
+      lastPw = $('#pw').value;
+      localStorage.setItem(QSTORE, JSON.stringify(q)); localStorage.setItem('wq_setname', set.name); startHost(q);
     } catch (e) { showUnlock(e.message.includes('fehlt') ? e.message : 'Passwort falsch.'); }
   };
   $('#unlockBtn').onclick = go; $('#pw').onkeydown = e => { if (e.key === 'Enter') go(); }; $('#pw').focus();
-  $('#importLink').onclick = e => { e.preventDefault(); importJson(q => { localStorage.setItem(QSTORE, JSON.stringify(q)); startHost(q); }); };
+  $('#importLink').onclick = e => { e.preventDefault(); importJson(q => { localStorage.setItem(QSTORE, JSON.stringify(q)); localStorage.setItem('wq_setname', 'Eigene Datei'); startHost(q); }); };
+}
+// Fragenset wechseln (z. B. „Runde 2“ für ein neues Spiel)
+function chooseSet() {
+  if (ST.current) return toast('Bitte erst die laufende Frage beenden.', 'err');
+  const sets = questionSets(), cur = localStorage.getItem('wq_setname') || '';
+  modal(`<h2>📦 Fragenset wechseln</h2><p class="muted">Aktuell: <b>${esc(cur || 'unbekannt')}</b></p>
+    <div style="display:grid;gap:.6rem;margin-top:.8rem">${sets.map((x, i) => `<button class="btn ${x.name === cur ? 'ghost' : 'gold'} big" onclick="switchSet(${i})">${esc(x.name)}${x.name === cur ? ' (aktiv)' : ''}</button>`).join('')}</div>
+    ${ST.phase !== 'setup' && ST.phase !== 'lobby' ? '<p class="muted" style="margin-top:.8rem">Achtung: Der Spielstand wird auf 0 gesetzt. Die Teams bleiben verbunden.</p>' : ''}`);
+}
+async function switchSet(i) {
+  document.querySelectorAll('.modal').forEach(m => m.remove());
+  const set = questionSets()[i];
+  let q = null;
+  for (const pw of [lastPw, null]) {
+    const p = pw || prompt(`Passwort für „${set.name}“:`);
+    if (!p) return;
+    try { q = await Crypt.decrypt(set.enc, p); lastPw = p; break; } catch { if (pw === null) return toast('Passwort falsch.', 'err'); }
+  }
+  if (!['setup', 'lobby'].includes(ST.phase)) Engine.hostAction('resetGame', { keepTeams: true });
+  localStorage.setItem(QSTORE, JSON.stringify(q)); localStorage.setItem('wq_setname', set.name);
+  Engine.setQuestions(q);
+  toast(`Fragenset „${set.name}“ geladen ✓`);
 }
 
 function onState(st) {
@@ -415,7 +455,7 @@ function rSetup() {
             <div>${t.members.map(m => `<span class="chip" onclick="act('moveMember',{name:${esc(JSON.stringify(m))},toTeamId:'${teams[(i + 1) % teams.length].id}'})">${esc(m)}</span>`).join('')}</div>
             <div class="muted" style="font-size:.85rem;margin-top:.4rem">${t.members.length} Personen</div>
           </div>`).join('')}</div>` : `<div class="card" style="padding:2rem;text-align:center"><div style="font-size:4rem">🎄</div><h2>Willkommen zur Weihnachts-Quiz-Show!</h2><p class="muted bigline">Trage links die Namen ein und lose die Teams aus.</p></div>`}
-      <div class="card section"><div class="row" style="justify-content:space-between"><h3>📚 Kategorien im Spiel</h3>${REMOTE ? '' : '<button class="btn small ghost" onclick="openEditor()">✏️ Fragen bearbeiten</button>'}</div><div class="cats">
+      <div class="card section"><div class="row" style="justify-content:space-between"><h3>📚 Kategorien im Spiel</h3>${REMOTE ? '' : `<div class="row"><span class="muted">Fragenset: <b>${esc(localStorage.getItem('wq_setname') || '–')}</b></span><button class="btn small gold" onclick="chooseSet()">📦 Wechseln</button><button class="btn small ghost" onclick="openEditor()">✏️ Bearbeiten</button></div>`}</div><div class="cats">
         ${ST.allCategories.map(c => `<label><input type="checkbox" ${ST.activeCategories.includes(c.id) ? 'checked' : ''} onchange="setCats()" value="${c.id}">${c.icon} ${esc(c.name)} <span class="muted">(${c.count})</span></label>`).join('')}
       </div></div>
       <div class="card section"><h3>⚙️ Spielregeln</h3><div class="settings">
@@ -423,6 +463,7 @@ function rSetup() {
         <label>Steal-Zeit (Sekunden)<input type="number" min="5" max="120" value="${ST.settings.stealTime}" onchange="act('setSettings',{stealTime:this.value})"></label>
         <label>Abzug bei falscher Antwort<select onchange="act('setSettings',{wrongPenalty:this.value})">
           ${[[0, 'kein Abzug'], [0.5, 'halbe Punkte'], [1, 'volle Punkte']].map(([v, l]) => `<option value="${v}" ${ST.settings.wrongPenalty == v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label>Sport-Challenges: Vorbereitungszeit (s)<input type="number" min="10" max="600" value="${ST.settings.challengePrep ?? 60}" onchange="act('setSettings',{challengePrep:this.value})"></label>
         <label>Punkte beim Stehlen<select onchange="act('setSettings',{stealFactor:this.value})">
           ${[[1, 'volle Punkte'], [0.5, 'halbe Punkte']].map(([v, l]) => `<option value="${v}" ${ST.settings.stealFactor == v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       </div></div>
@@ -465,7 +506,10 @@ function startGame() { if (!Audio2.musicOn && !TEACHER) toggleMusic(); act('star
 function rBoard() {
   const t = teamById(ST.turnTeamId);
   const n = Math.max(...ST.grid.map(c => c.questions.length));
-  return `<div class="banner">🎯 <b style="background:${t.color}">${esc(t.name)}</b> ist dran – wählt eine Frage!</div>
+  const banner = ST.finalForAll
+    ? `🌟 <b style="background:var(--red)">Finale für alle!</b> ${ST.openCount === 1 ? 'Die letzte Frage beantworten' : `Die letzten ${ST.openCount} Fragen beantworten`} alle Teams gleichzeitig.`
+    : `🎯 <b style="background:${t.color}">${esc(t.name)}</b> ist dran – wählt eine Frage!`;
+  return `<div class="banner">${banner}</div>
     <div class="grid" style="grid-template-columns:repeat(${ST.grid.length},1fr)">
       ${ST.grid.map(c => `<div class="col" style="--n:${n}"><div class="cathead"><div><span class="ic">${c.icon}</span>${esc(c.name)}</div></div>
         ${c.questions.map(q => q.played
@@ -482,10 +526,15 @@ function qHead(label) {
     ${label ? `<span class="teamchip" style="background:${t.color}">${label}</span>` : ''}
     ${q.type === 'challenge' ? '<span class="pill">💪 Sport-Challenge</span>' : q.type === 'mc' ? '<span class="pill">Multiple Choice</span>' : '<span class="pill">Offene Frage</span>'}</div>`;
 }
-function optsHtml(q, markRight) {
+// picked = vom aktiven Team eingeloggte Antwort, struck = bereits als falsch erkannte Antwort
+function optsHtml(q, markRight, picked, struck) {
   if (!q.options) return '';
-  return `<div class="opts">${q.options.map((o, i) => `<div class="opt ${markRight ? (i === q.answerIndex ? 'right' : 'dim') : ''}" style="animation-delay:${i * .12}s"><span class="l">${'ABCD'[i]}</span>${esc(o)}</div>`).join('')}</div>`;
+  return `<div class="opts">${q.options.map((o, i) => {
+    const cls = [markRight ? (i === q.answerIndex ? 'right' : 'dim') : '', i === picked ? 'picked' : '', i === struck ? 'struck' : ''].join(' ');
+    return `<div class="opt ${cls}" style="animation-delay:${i * .12}s"><span class="l">${'ABCD'[i]}</span>${esc(o)}${i === picked ? '<span class="tagp">🔒 eingeloggt</span>' : ''}</div>`;
+  }).join('')}</div>`;
 }
+const struckIdx = c => (c && c.mainAnswer != null && c.result !== 'correct') ? c.mainAnswer : null;
 function secretHtml() {
   if (!TEACHER || !ST.current || !ST.current.q || ST.current.q.answer == null) return '';
   const q = ST.current.q;
@@ -501,9 +550,13 @@ function rQuestion() {
   const c = ST.current, q = c.q, t = teamById(c.teamId);
   const wrong = ST.phase === 'judgedWrong';
   const ch = q.type === 'challenge';
+  const locked = c.mainAnswer != null && !wrong;
   let ctrl;
-  if (!wrong) {
-    ctrl = `<button class="btn green huge" onclick="act('judge',{correct:true})">✔ ${ch ? 'Geschafft' : 'Richtig'}</button>
+  if (locked) {
+    ctrl = `<div class="msg">🔒 Antwort ${'ABCD'[c.mainAnswer]} ist eingeloggt … 🥁</div>`;
+  } else if (!wrong) {
+    ctrl = `${ch && !c.exercise ? `<button class="btn gold huge" onclick="Audio2.init();act('startExercise')">🏃 Übungs-Timer starten${q.time ? ` (${q.time} s)` : ''}</button>` : ''}
+      <button class="btn green huge" onclick="act('judge',{correct:true})">✔ ${ch ? 'Geschafft' : 'Richtig'}</button>
       <button class="btn red huge" onclick="act('judge',{correct:false})">✘ ${ch ? 'Nicht geschafft' : 'Falsch'}</button>
       <span class="sep"></span>
       ${c.timer.running ? `<button class="btn ghost" onclick="act('timerPause')">⏸ Zeit stoppen</button>` : `<button class="btn ghost" onclick="act('timerResume')">▶ Zeit weiter</button>`}
@@ -519,24 +572,30 @@ function rQuestion() {
   }
   return qHead(`${esc(t.name)} ${ch ? 'tritt an' : 'antwortet'}`) + `<div class="qbox"><div>
       <div class="card qtext">${esc(q.question)}</div>
-      ${optsHtml(q)}
+      ${optsHtml(q, false, locked ? c.mainAnswer : null, wrong ? struckIdx(c) : null)}
       ${q.hint ? `<div class="card hint">💡 <b>Tipp:</b> ${esc(q.hint)}</div>` : (q.hasHint && !wrong ? `<div style="margin-top:1rem"><button class="btn ghost" onclick="act('showHint')">💡 Tipp zeigen</button></div>` : '')}
+      ${q.type === 'mc' && !wrong && !locked ? `<div class="ipadnote">📱 <b>${esc(t.name)}</b> tippt die Antwort auf dem iPad an.</div>` : ''}
       ${secretHtml()}
-    </div>${wrong ? '' : timerHtml(c.timer, TEACHER ? 110 : 170, 'q')}</div>
+    </div>${wrong ? '' : `<div>${timerHtml(c.timer, TEACHER ? 110 : 170, 'q')}${ch ? `<div class="tlabel">${c.exercise ? '🏃 ÜBUNG' : '⏳ VORBEREITUNG'}</div>` : ''}</div>`}</div>
     <div class="controls">${ctrl}</div>`;
 }
 function rSteal() {
   const c = ST.current, q = c.q, s = c.steal, open = ST.phase === 'steal';
   const elig = s.eligible.map(teamById);
   const count = Object.keys(s.submitted).length;
-  return `${open ? '<div class="steal-title">⚡ STEAL-RUNDE ⚡</div>' : '<div class="steal-title" style="animation:none">⏰ Zeit ist um!</div>'}
-    <p class="bigline" style="text-align:center;margin:.3rem 0 1rem">${open ? 'Gebt eure Antwort jetzt <b class="gold-t">geheim</b> auf eurem Gerät ein!' : `${count} von ${elig.length} Teams haben geantwortet.`}</p>
-    <div class="qbox"><div><div class="card qtext" style="font-size:clamp(1.4rem,2.3vw,2.3rem)">${esc(q.question)}</div>${optsHtml(q)}${secretHtml()}</div>
-      ${open ? timerHtml(s.timer, TEACHER ? 110 : 190, 's') : ''}</div>
-    <div class="status">${elig.map(t => `<div class="card st" style="border-left-color:${t.color}">${esc(t.name)}<span class="s">${s.submitted[t.id] ? '🔒 abgegeben' : open ? '⏳ …' : '— keine'}</span></div>`).join('')}</div>
+  const all = c.allMode, ch = q.type === 'challenge';
+  const title = all ? '🌟 FRAGE FÜR ALLE 🌟' : '⚡ STEAL-RUNDE ⚡';
+  const sub = ch ? (open ? 'Alle Teams treten gleichzeitig an – danach bewertest du jedes Team.' : 'Jetzt jedes Team bewerten.')
+    : open ? (all ? 'Alle Teams antworten jetzt <b class="gold-t">geheim</b> auf ihrem iPad!' : 'Gebt eure Antwort jetzt <b class="gold-t">geheim</b> auf eurem Gerät ein!') : `${count} von ${elig.length} Teams haben geantwortet.`;
+  return `${open ? `<div class="steal-title">${title}</div>` : '<div class="steal-title" style="animation:none">⏰ Zeit ist um!</div>'}
+    <p class="bigline" style="text-align:center;margin:.3rem 0 1rem">${sub}</p>
+    <div class="qbox"><div>${all ? qHead('') : ''}<div class="card qtext" style="font-size:clamp(1.4rem,2.3vw,2.3rem)">${esc(q.question)}</div>${optsHtml(q, false, null, struckIdx(c))}${secretHtml()}</div>
+      ${open ? `<div>${timerHtml(s.timer, TEACHER ? 110 : 190, 's')}${ch ? `<div class="tlabel">${c.exercise ? '🏃 ÜBUNG' : '⏳ BEREIT MACHEN'}</div>` : ''}</div>` : ''}</div>
+    ${ch ? '' : `<div class="status">${elig.map(t => `<div class="card st" style="border-left-color:${t.color}">${esc(t.name)}<span class="s">${s.submitted[t.id] ? '🔒 abgegeben' : open ? '⏳ …' : '— keine'}</span></div>`).join('')}</div>`}
     ${TEACHER && s.answers ? `<div class="secret">🔒 <b>Live-Antworten:</b><br>${elig.map(t => `${esc(t.name)}: ${s.answers[t.id] ? esc(s.answers[t.id]) : '–'}`).join('<br>')}</div>` : ''}
     <div class="controls">${open
-      ? `<button class="btn red big" onclick="act('closeSteal')">⏹ Zeit beenden</button>
+      ? `${ch && !c.exercise ? `<button class="btn gold huge" onclick="Audio2.init();act('startExercise')">🏃 Übungs-Timer starten${q.time ? ` (${q.time} s)` : ''}</button>` : ''}
+         <button class="btn red big" onclick="act('closeSteal')">${ch ? '⏹ Fertig – jetzt bewerten' : '⏹ Zeit beenden'}</button>
          ${s.timer.running ? `<button class="btn ghost" onclick="act('timerPause')">⏸ Pause</button>` : `<button class="btn ghost" onclick="act('timerResume')">▶ Weiter</button>`}
          <button class="btn ghost" onclick="act('timerAdd',{sec:10})">+10 s</button>`
       : `<button class="btn gold huge" onclick="act('revealSteal')" >👀 Antworten aufdecken</button>
@@ -546,11 +605,12 @@ function rReview() {
   const c = ST.current, q = c.q, s = c.steal;
   const rows = s.eligible.map(teamById); // auch Teams ohne Geräte-Antwort (z. B. mündlich) können gewertet werden
   const mc = q.type === 'mc';
-  return qHead('') + `<h2 style="font-size:2rem">👀 Die Steal-Antworten</h2>
-    <p class="muted bigline" style="margin:.3rem 0 0">${mc ? 'Multiple Choice wurde automatisch geprüft.' : 'Bitte jede Antwort als richtig ✔ oder falsch ✘ bewerten (Vorschlag ist voreingestellt).'}</p>
+  const ch = q.type === 'challenge';
+  return qHead('') + `<h2 style="font-size:2rem">${ch ? '💪 Wer hat die Challenge geschafft?' : c.allMode ? '👀 Die Antworten aller Teams' : '👀 Die Steal-Antworten'}</h2>
+    <p class="muted bigline" style="margin:.3rem 0 0">${ch ? 'Bitte jedes Team mit ✔ (geschafft) oder ✘ bewerten.' : mc ? 'Multiple Choice wurde automatisch geprüft.' : 'Bitte jede Antwort als richtig ✔ oder falsch ✘ bewerten (Vorschlag ist voreingestellt).'}</p>
     <div class="ans">${rows.map((t, i) => {
       const v = s.verdicts[t.id];
-      return `<div class="card arow" style="border-left-color:${t.color};animation-delay:${i * .25}s"><b style="font-size:1.2rem">${esc(t.name)}</b><span class="a">${s.answers[t.id] != null ? esc(s.answers[t.id]) : '<span class="muted" style="font-size:1rem">– keine Antwort übers Gerät –</span>'}</span>
+      return `<div class="card arow" style="border-left-color:${t.color}"><b style="font-size:1.2rem">${esc(t.name)}</b><span class="a">${s.answers[t.id] != null ? esc(s.answers[t.id]) : (ch ? '<span class="muted" style="font-size:1rem">Challenge</span>' : '<span class="muted" style="font-size:1rem">– keine Antwort übers Gerät –</span>')}</span>
         <span class="v"><button class="vbtn ok ${v === true ? 'on' : ''}" onclick="act('setVerdict',{teamId:'${t.id}',correct:true})">✔</button>
         <button class="vbtn no ${v !== true ? 'on' : ''}" onclick="act('setVerdict',{teamId:'${t.id}',correct:false})">✘</button></span></div>`; }).join('')}</div>
     ${secretHtml()}
@@ -561,7 +621,7 @@ function rReveal() {
   const aw = Object.entries(c.awarded || {});
   const last = !ST.grid.some(cat => cat.questions.some(x => !x.played && x.id !== q.id));
   return qHead('') + `<div class="card qtext" style="font-size:clamp(1.3rem,2.1vw,2.1rem)">${esc(q.question)}</div>
-    ${optsHtml(q, true)}
+    ${optsHtml(q, true, null, struckIdx(c))}
     <div class="card solution"><div class="lbl">✨ Die richtige Lösung</div><div class="val">${esc(q.answer)}</div>${q.info ? `<div class="info">💡 ${esc(q.info)}</div>` : ''}</div>
     <div class="awards">${aw.length ? aw.map(([id, p]) => `<span class="award" style="background:${teamById(id).color}">${esc(teamById(id).name)} ${p > 0 ? '+' : ''}${p}</span>`).join('') : '<span class="muted bigline">Diesmal gibt es keine Punkte.</span>'}</div>
     <div class="controls"><span class="sep"></span><button class="btn green huge" onclick="act('nextTurn')">${last ? '🏆 Zur Siegerehrung' : 'Nächste Runde ➜'}</button></div>`;
@@ -644,7 +704,8 @@ function renderDrawer() {
       ${['board', 'question', 'judgedWrong', 'steal', 'stealClosed', 'stealReview', 'reveal'].includes(ST.phase) ? `<button class="btn small gold" onclick="if(confirm('Spiel jetzt beenden und zur Siegerehrung?'))act('endGame')">🏆 Spiel beenden</button>` : ''}
       ${ST.phase === 'lobby' || ST.phase === 'setup' ? '' : `<button class="btn small ghost" onclick="if(confirm('Neues Spiel mit denselben Teams? Alle Punkte auf 0.'))act('resetGame',{keepTeams:true})">🔁 Neues Spiel (Teams behalten)</button>`}
       <button class="btn small red" onclick="if(confirm('ALLES zurücksetzen? Namen, Teams und Punkte werden gelöscht.'))act('resetGame',{keepTeams:false})">Alles zurücksetzen</button>
-      ${REMOTE ? '' : `<button class="btn small ghost" onclick="openEditor()">📚 Fragen bearbeiten</button>
+      ${REMOTE ? '' : `<button class="btn small gold" onclick="chooseSet()">📦 Fragenset wechseln</button>
+      <button class="btn small ghost" onclick="openEditor()">📚 Fragen bearbeiten</button>
       <button class="btn small ghost" onclick="if(confirm('Neuen Raum erzeugen? Alle Teams müssen ihren QR-Code neu scannen. Nur bei Verbindungsproblemen nötig.')){Engine.newRoom();Host.start(Engine.roomId);onEngineChange();}">📡 Neuer Raum</button>`}
     </div>
     ${TEACHER ? qManager() : `<p class="muted" style="font-size:.85rem;margin-top:1.2rem">Fragenliste mit Lösungen und „als gespielt markieren“ gibt es im Lehrkraft-Modus auf dem Handy.</p>`}`;

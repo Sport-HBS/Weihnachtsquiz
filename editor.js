@@ -71,7 +71,7 @@ function edQuestion(q, i) {
         <option value="open" ${q.type === 'open' ? 'selected' : ''}>Offene Frage</option>
         <option value="mc" ${q.type === 'mc' ? 'selected' : ''}>Multiple Choice (A–D)</option>
         <option value="challenge" ${q.type === 'challenge' ? 'selected' : ''}>Sport-Challenge</option></select></label>
-      <label>Eigene Zeit (s) <input type="number" min="5" value="${q.time || ''}" placeholder="Standard" style="width:100px" oninput="${P}.time=this.value?Number(this.value):undefined"></label>
+      <label>${q.type === 'challenge' ? 'Übungsdauer (s)' : 'Eigene Zeit (s)'} <input type="number" min="5" value="${q.time || ''}" placeholder="Standard" style="width:100px" oninput="${P}.time=this.value?Number(this.value):undefined"></label>
       <span class="sp"></span><button class="btn small red" onclick="edDelQ(${i})">Löschen</button>
     </div>
     <label class="full">Frage / Aufgabe<textarea rows="2" oninput="${P}.question=this.value">${esc(q.question)}</textarea></label>
@@ -131,6 +131,7 @@ function edSave() {
     return alert('Die gerade laufende Frage würde gelöscht. Bitte erst die Runde beenden.');
   localStorage.setItem(QSTORE, JSON.stringify(ED));
   Engine.setQuestions(JSON.parse(JSON.stringify(ED)));
+  localStorage.setItem('wq_setname', (localStorage.getItem('wq_setname') || 'Fragen').replace(/ \(bearbeitet\)$/, '') + ' (bearbeitet)');
   toast('Fragen gespeichert ✓'); closeEditor();
 }
 function edExportJson() {
@@ -146,6 +147,6 @@ async function edExportEnc() {
   if (pw.length < 6) return alert('Bitte mindestens 6 Zeichen.');
   if (prompt('Passwort zur Kontrolle wiederholen:') !== pw) return alert('Die Passwörter stimmen nicht überein.');
   const enc = await Crypt.encrypt(ED, pw);
-  download('fragen.enc.js', '// Verschlüsselte Quizfragen – ohne Passwort nicht lesbar.\nwindow.FRAGEN_VERSCHLUESSELT = ' + JSON.stringify(enc) + ';\n', 'text/javascript');
-  alert('Datei „fragen.enc.js“ wurde heruntergeladen.\n\nLade sie in deinen Online-Ordner hoch und ersetze die alte Datei (siehe Anleitung, Abschnitt „Eigene Fragen“). Merke dir das neue Passwort!');
+  download('fragen-eigene.enc.js', '// Verschlüsseltes Fragenset – ohne Passwort nicht lesbar.\n(window.FRAGEN_SETS = window.FRAGEN_SETS || []).push(' + JSON.stringify({ name: 'Eigene Fragen', enc }) + ');\n', 'text/javascript');
+  alert('Datei „fragen-eigene.enc.js“ wurde heruntergeladen.\n\nLade sie in deinen Online-Ordner hoch (eine ältere Datei gleichen Namens wird ersetzt). Danach erscheint sie als Fragenset „Eigene Fragen“. Merke dir das Passwort!');
 }

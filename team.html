@@ -170,15 +170,31 @@ function view() {
         <input type="text" id="rename" maxlength="30" value="${esc(me.name)}" style="width:100%;margin-top:.4rem;font-size:1.15rem">
         <button class="btn gold full" id="renameBtn">Namen speichern</button></div>`;
     case 'board':
+      if (ST.finalForAll) return header() + `<div class="card box center pop steal"><div class="emoji">🌟</div><div class="big">Finale für alle!</div>
+        <p>Die letzten Fragen beantworten <b>alle Teams gleichzeitig</b> hier auf dem iPad. Gleich geht's los!</p></div>` + rankHtml();
       return header() + `<div class="card box center">${myTurn
         ? `<div class="emoji">🎯</div><div class="big">Ihr seid dran!</div><p>Wählt am Smartboard eine Kategorie und einen Punktwert.</p>`
         : `<div class="emoji">⏳</div><div class="big">${esc(teamName(ST.turnTeamId))} wählt eine Frage …</div><p class="muted">Passt gut auf – falsche Antworten könnt ihr stehlen!</p>`}</div>` + rankHtml();
     case 'question': case 'judgedWrong': {
       const active = c.teamId === me.id;
       let msg;
+      const ch = c.q.type === 'challenge';
+      const tlabel = ch ? `<div class="muted" style="font-weight:700">${c.exercise ? '🏃 Übung läuft' : '⏳ Vorbereitung'}</div>` : '';
+      if (ph === 'question' && active && c.q.type === 'mc') {
+        // Multiple Choice: das aktive Team tippt selbst an
+        if (c.mainAnswer != null) return header() + `<div class="card box center pop"><div class="emoji">🔒</div><div class="big">Eingeloggt: ${'ABCD'[c.mainAnswer]}) ${esc(c.q.options[c.mainAnswer])}</div><p class="muted">Schaut aufs Smartboard … 🥁</p></div>`;
+        const q = c.q;
+        return header() + `<div class="card box steal"><div class="stealhead"><h2>🎤 Ihr seid dran!</h2><div class="display" id="tq" style="font-size:2.2rem;color:var(--gold-l)"></div></div>
+          <div class="muted" style="margin-bottom:.3rem">${q.icon} ${esc(q.category)} · <b class="gold-t">${q.points} Punkte</b></div>
+          <div class="q">${esc(q.question)}</div>
+          ${q.options.map((o, i) => `<button class="opt ${mcChoice === i ? 'sel' : ''}" data-i="${i}"><span class="l">${'ABCD'[i]}</span>${esc(o)}</button>`).join('')}
+          ${q.hint ? `<p style="margin:.7rem 0 0">💡 <b>Tipp:</b> ${esc(q.hint)}</p>` : ''}
+          <button class="btn gold big full" id="sendMain" ${mcChoice === null ? 'disabled' : ''}>🔒 Antwort einloggen</button>
+          <p class="muted" style="font-size:.85rem;margin:.5rem 0 0">Besprecht euch gut – eingeloggt ist eingeloggt!</p></div>`;
+      }
       if (ph === 'question') msg = active
-        ? `<div class="card box center pop" style="border-color:var(--gold)"><div class="big">🎤 Ihr seid dran!</div><p>Besprecht euch und nennt eure Antwort <b>laut</b>.</p><div class="display" id="tq" style="font-size:2.4rem;color:var(--gold-l)"></div></div>`
-        : `<div class="card box center"><div class="big">👀 ${esc(teamName(c.teamId))} antwortet</div><p class="muted">Überlegt schon mal leise mit – vielleicht könnt ihr gleich stehlen!</p><div class="display" id="tq" style="font-size:2rem;color:var(--gold-l)"></div></div>`;
+        ? `<div class="card box center pop" style="border-color:var(--gold)"><div class="big">${ch ? '💪 Eure Challenge!' : '🎤 Ihr seid dran!'}</div><p>${ch ? 'Schaut aufs Smartboard – die Lehrkraft bewertet.' : 'Besprecht euch und nennt eure Antwort <b>laut</b>.'}</p>${tlabel}<div class="display" id="tq" style="font-size:2.4rem;color:var(--gold-l)"></div></div>`
+        : `<div class="card box center"><div class="big">👀 ${esc(teamName(c.teamId))} ${ch ? 'tritt an' : 'antwortet'}</div><p class="muted">${ch ? 'Feuert sie an!' : 'Überlegt schon mal leise mit – vielleicht könnt ihr gleich stehlen!'}</p>${tlabel}<div class="display" id="tq" style="font-size:2rem;color:var(--gold-l)"></div></div>`;
       else msg = active
         ? `<div class="card box center pop"><div class="emoji">😬</div><div class="big">Leider falsch!</div><p class="muted">Jetzt dürfen die anderen Teams stehlen.</p></div>`
         : `<div class="card box center pop steal"><div class="emoji">⚡</div><div class="big">Falsch! Macht euch bereit zum Stehlen …</div></div>`;
@@ -186,13 +202,19 @@ function view() {
     }
     case 'steal': {
       const s = c.steal;
+      if (c.q.type === 'challenge') return header() + `<div class="card box center steal"><div class="emoji">💪</div><div class="big">Challenge für alle!</div>
+        <p>${esc(c.q.question)}</p><div class="muted" style="font-weight:700">${c.exercise ? '🏃 Übung läuft' : '⏳ Bereit machen'}</div><div class="display" id="ts" style="font-size:2.2rem;color:var(--gold-l)"></div><p class="muted">Die Lehrkraft bewertet jedes Team.</p></div>`;
       if (!s.eligible) return header() + `<div class="card box center"><div class="emoji">🙈</div><div class="big">Steal-Runde läuft</div><p class="muted">Bei dieser Frage dürft ihr nicht mehr antworten.</p></div>` + qBox(c.q);
       if (!s.canAnswer) return header() + `<div class="card box center pop"><div class="emoji">🔒</div><div class="big">Antwort abgegeben!</div>
         <p>Eure Antwort: <b class="gold-t">${esc(s.myAnswer || '–')}</b></p><p class="muted">Sie bleibt geheim, bis die Lehrkraft aufdeckt.</p><div class="display" id="ts" style="font-size:1.8rem"></div></div>`;
       const q = c.q;
-      return header() + `<div class="card box steal"><div class="stealhead"><h2>⚡ Steal-Runde!</h2><div class="display" id="ts" style="font-size:2.2rem;color:var(--gold-l)"></div></div>
+      const struck = c.mainAnswer != null ? c.mainAnswer : -1;
+      return header() + `<div class="card box steal"><div class="stealhead"><h2>${c.allMode ? '🌟 Frage für alle!' : '⚡ Steal-Runde!'}</h2><div class="display" id="ts" style="font-size:2.2rem;color:var(--gold-l)"></div></div>
+        ${c.allMode ? `<div class="muted" style="margin-bottom:.3rem">${q.icon} ${esc(q.category)} · <b class="gold-t">${q.points} Punkte</b></div>` : ''}
         <div class="q">${esc(q.question)}</div>
-        ${q.options ? q.options.map((o, i) => `<button class="opt ${mcChoice === i ? 'sel' : ''}" data-i="${i}"><span class="l">${'ABCD'[i]}</span>${esc(o)}</button>`).join('')
+        ${q.options ? q.options.map((o, i) => i === struck
+          ? `<div class="opt static" style="opacity:.4;text-decoration:line-through"><span class="l">${'ABCD'[i]}</span>${esc(o)}</div>`
+          : `<button class="opt ${mcChoice === i ? 'sel' : ''}" data-i="${i}"><span class="l">${'ABCD'[i]}</span>${esc(o)}</button>`).join('')
           : `<input class="ans" id="ans" type="text" maxlength="200" placeholder="Eure Antwort …" autocomplete="off" value="${esc(draft)}" style="margin-top:.8rem">`}
         <button class="btn gold big full" id="send" ${q.options && mcChoice === null ? 'disabled' : ''}>🔒 Antwort abschicken</button>
         <p class="muted" style="font-size:.85rem;margin:.5rem 0 0">Achtung: Nur EIN Versuch – abgeschickt ist abgeschickt!</p></div>`;
@@ -206,7 +228,7 @@ function view() {
     case 'reveal': {
       const p = c.myPoints || 0;
       return header() + `<div class="card box pop"><div class="result" style="color:${p > 0 ? '#7dffb2' : p < 0 ? '#ff8a80' : 'var(--cream)'}">${p > 0 ? '+' + p + ' 🎉' : p < 0 ? p : '±0'}</div>
-        <p class="center muted">${p > 0 ? (c.teamId === me.id ? 'Richtig beantwortet!' : 'Erfolgreich gestohlen!') : p < 0 ? 'Leider falsch – Punktabzug.' : c.steal && c.steal.myAnswer ? 'Diesmal leider nicht.' : 'Keine Punkte für euch in dieser Runde.'}</p>
+        <p class="center muted">${p > 0 ? (c.teamId === me.id || c.allMode ? 'Richtig beantwortet!' : 'Erfolgreich gestohlen!') : p < 0 ? 'Leider falsch – Punktabzug.' : c.steal && c.steal.myAnswer ? 'Diesmal leider nicht.' : 'Keine Punkte für euch in dieser Runde.'}</p>
         <div class="muted" style="margin-top:.6rem">Lösung:</div><div class="big gold-t">${esc(c.q.answer)}</div>
         ${c.q.info ? `<p style="margin-bottom:0">💡 ${esc(c.q.info)}</p>` : ''}</div>` + rankHtml();
     }
@@ -225,6 +247,11 @@ function bind() {
   document.querySelectorAll('.opt[data-i]').forEach(b => b.onclick = () => { mcChoice = Number(b.dataset.i); sig = ''; render(); });
   const ans = $('#ans'); if (ans) { ans.oninput = () => { draft = ans.value; }; ans.onkeydown = e => { if (e.key === 'Enter') send(); }; }
   const sb = $('#send'); if (sb) sb.onclick = send;
+  const sm = $('#sendMain'); if (sm) sm.onclick = async () => {
+    if (submitting || mcChoice === null) return;
+    submitting = true; const ok = await act('answerMain', { value: mcChoice }); submitting = false;
+    if (ok) Audio2.sfx('submit');
+  };
 }
 async function send() {
   if (submitting) return;
@@ -239,7 +266,7 @@ async function send() {
 // Zustand zurücksetzen, wenn eine neue Frage beginnt
 let lastQ = null;
 setInterval(() => {
-  const id = ST && ST.current && ST.current.q ? ST.current.q.id : null;
+  const id = ST && ST.current && ST.current.q ? ST.current.q.id + (ST.phase === 'question') : null;
   if (id !== lastQ) { lastQ = id; mcChoice = null; draft = ''; }
 }, 300);
 
